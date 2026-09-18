@@ -1,0 +1,176 @@
+# P0 probe raw output — OPPO PME110 / Android 16 / ColorOS PME110_16.0.10.500(CN01)
+# camera 0, f/1.6, 6.06 mm. Captured 2026-09-18 23:29–23:45 CST.
+
+=================== gain-axis self check (last run) ===================
+=== gain-axis self check camera=0 ===
+      mid-probe t=600.00 median=126.42
+base exposure at ISO 100 for mid-scale: 600.00 ms
+kind  iso  t_ms  applied_iso  applied_t_ms  luma
+ref-A  100  600.00  100  600.00  images=6 min=128.32 med=130.75 max=130.83 sat=0.000
+iso400  400  150.00  400  150.00  images=7 min=130.99 med=131.39 max=131.66 sat=0.000
+iso1600  1600  37.50  1600  37.50  images=10 min=130.98 med=131.19 max=131.68 sat=0.000
+iso6400  6400  9.38  6400  9.38  images=11 min=129.46 med=129.81 max=131.02 sat=0.000
+ref-B  100  600.00  100  600.00  images=8 min=129.35 med=131.60 max=132.11 sat=0.000
+iso6400-r  6400  9.38  6400  9.38  images=10 min=129.50 med=129.61 max=131.58 sat=0.000
+iso1600-r  1600  37.50  1600  37.50  images=11 min=129.48 med=130.62 max=130.96 sat=0.000
+iso400-r  400  150.00  400  150.00  images=7 min=131.02 med=131.72 max=131.78 sat=0.000
+ref-C  100  600.00  100  600.00  images=6 min=131.76 med=131.81 max=131.82 sat=0.000
+
+=================== logcat: exposure ladder x2, gain axis, RAW ===================
+--------- beginning of main
+09-18 23:29:55.830 I/GuangXiaProbe( 4676): === exposure probe start camera=0 build=PME110_16.0.10.500(CN01) ===
+09-18 23:29:55.834 I/GuangXiaProbe( 4676): --- characteristics 0 ---
+09-18 23:29:55.834 I/GuangXiaProbe( 4676): lens.apertures=[1.6]
+09-18 23:29:55.834 I/GuangXiaProbe( 4676): lens.focalLengths=[6.06]
+09-18 23:29:55.834 I/GuangXiaProbe( 4676): hardwareLevel=3
+09-18 23:29:55.834 I/GuangXiaProbe( 4676): capabilities=[0, 1, 2, 5, 3, 6, 7, 9, 11, 18, 19, 20]
+09-18 23:29:55.835 I/GuangXiaProbe( 4676): control.availableModes=[0, 1, 2, 3]
+09-18 23:29:55.835 I/GuangXiaProbe( 4676): control.aeAvailableModes=[0, 1, 2, 3]
+09-18 23:29:55.835 I/GuangXiaProbe( 4676): control.aeLockAvailable=true
+09-18 23:29:55.835 I/GuangXiaProbe( 4676): control.awbLockAvailable=true
+09-18 23:29:55.835 I/GuangXiaProbe( 4676): control.aeAntibandingModes=[0, 1, 2, 3]
+09-18 23:29:55.836 I/GuangXiaProbe( 4676): sensor.exposureTimeRange=[100000, 32000000000]
+09-18 23:29:55.836 I/GuangXiaProbe( 4676): sensor.sensitivityRange=[100, 19200]
+09-18 23:29:55.836 I/GuangXiaProbe( 4676): sensor.maxAnalogSensitivity=6400
+09-18 23:29:55.836 I/GuangXiaProbe( 4676): sensor.maxFrameDuration=32000000000
+09-18 23:29:55.837 I/GuangXiaProbe( 4676): sensor.whiteLevel=1023
+09-18 23:29:55.837 I/GuangXiaProbe( 4676): tonemap.availableModes=[0, 1, 2]
+09-18 23:29:55.837 I/GuangXiaProbe( 4676): noiseReduction.availableModes=[0, 1, 2, 3, 4]
+09-18 23:29:55.837 I/GuangXiaProbe( 4676): edge.availableModes=[0, 1, 2, 3]
+09-18 23:29:55.847 I/GuangXiaProbe( 4676): scaler.rawSizes=[4080x3072]
+09-18 23:29:55.855 I/GuangXiaProbe( 4676): yuvSize=640x480
+09-18 23:29:56.034 I/GuangXiaProbe( 4676): --- exposure axis: iso=100, frameDuration=max(t, 33ms) ---
+09-18 23:29:56.034 I/GuangXiaProbe( 4676): kind  req_t_ms  applied_t_ms  req_iso  applied_iso  applied_fd_ms  aeMode  boost  yMean  satFrac
+09-18 23:29:56.502 I/GuangXiaProbe( 4676): exp   0.100  0.100  100  100  33.35  0  100  14.28  0.000
+09-18 23:29:56.502 I/GuangXiaProbe( 4676):       frames: #1 t=0.100 iso=100 fd=33.35 | #2 t=0.100 iso=100 fd=33.35 | #3 t=0.100 iso=100 fd=33.35 | #4 t=0.100 iso=100 fd=33.35 | #5 t=0.100 iso=100 fd=33.35 | #6 t=0.100 iso=100 fd=33.35
+09-18 23:29:56.901 I/GuangXiaProbe( 4676): exp   0.300  0.300  100  100  33.35  0  100  0.00  0.000
+09-18 23:29:56.901 I/GuangXiaProbe( 4676):       frames: #1 t=0.300 iso=100 fd=33.35 | #2 t=0.300 iso=100 fd=33.35 | #3 t=0.300 iso=100 fd=33.35 | #4 t=0.300 iso=100 fd=33.35 | #5 t=0.300 iso=100 fd=33.35 | #6 t=0.300 iso=100 fd=33.35
+09-18 23:29:57.315 I/GuangXiaProbe( 4676): exp   1.00  1.00  100  100  33.35  0  100  0.00  0.000
+09-18 23:29:57.315 I/GuangXiaProbe( 4676):       frames: #1 t=1.00 iso=100 fd=33.35 | #2 t=1.00 iso=100 fd=33.35 | #3 t=1.00 iso=100 fd=33.35 | #4 t=1.00 iso=100 fd=33.35 | #5 t=1.00 iso=100 fd=33.35 | #6 t=1.00 iso=100 fd=33.35
+09-18 23:29:57.743 I/GuangXiaProbe( 4676): exp   3.00  3.00  100  100  33.35  0  100  0.00  0.000
+09-18 23:29:57.744 I/GuangXiaProbe( 4676):       frames: #1 t=3.00 iso=100 fd=33.35 | #2 t=3.00 iso=100 fd=33.35 | #3 t=3.00 iso=100 fd=33.35 | #4 t=3.00 iso=100 fd=33.35 | #5 t=3.00 iso=100 fd=33.35 | #6 t=3.00 iso=100 fd=33.35
+09-18 23:29:58.186 I/GuangXiaProbe( 4676): exp   10.00  10.00  100  100  33.35  0  100  0.00  0.000
+09-18 23:29:58.186 I/GuangXiaProbe( 4676):       frames: #1 t=10.00 iso=100 fd=33.35 | #2 t=10.00 iso=100 fd=33.35 | #3 t=10.00 iso=100 fd=33.35 | #4 t=10.00 iso=100 fd=33.35 | #5 t=10.00 iso=100 fd=33.35 | #6 t=10.00 iso=100 fd=33.35
+09-18 23:29:58.618 I/GuangXiaProbe( 4676): exp   33.00  33.00  100  100  33.35  0  100  0.00  0.000
+09-18 23:29:58.619 I/GuangXiaProbe( 4676):       frames: #1 t=33.00 iso=100 fd=33.35 | #2 t=33.00 iso=100 fd=33.35 | #3 t=33.00 iso=100 fd=33.35 | #4 t=33.00 iso=100 fd=33.35 | #5 t=33.00 iso=100 fd=33.35 | #6 t=33.00 iso=100 fd=33.35
+09-18 23:29:59.370 I/GuangXiaProbe( 4676): exp   100.00  100.00  100  100  100.03  0  100  0.00  0.000
+09-18 23:29:59.370 I/GuangXiaProbe( 4676):       frames: #1 t=100.00 iso=100 fd=100.03 | #2 t=100.00 iso=100 fd=100.03 | #3 t=100.00 iso=100 fd=100.03 | #4 t=100.00 iso=100 fd=100.03 | #5 t=100.00 iso=100 fd=100.03 | #6 t=100.00 iso=100 fd=100.03
+09-18 23:30:01.183 I/GuangXiaProbe( 4676): exp   300.00  300.00  100  100  300.03  0  100  0.00  0.000
+09-18 23:30:01.183 I/GuangXiaProbe( 4676):       frames: #1 t=300.00 iso=100 fd=300.03 | #2 t=300.00 iso=100 fd=300.03 | #3 t=300.00 iso=100 fd=300.03
+09-18 23:30:04.938 I/GuangXiaProbe( 4676): exp   1000.00  1000.00  100  100  1000.03  0  100  0.00  0.000
+09-18 23:30:04.938 I/GuangXiaProbe( 4676):       frames: #1 t=1000.00 iso=100 fd=1000.03 | #2 t=1000.00 iso=100 fd=1000.03 | #3 t=1000.00 iso=100 fd=1000.03
+09-18 23:30:14.965 I/GuangXiaProbe( 4676): exp   4000.00  4000.00  100  100  4000.03  0  100  0.00  0.000
+09-18 23:30:14.966 I/GuangXiaProbe( 4676):       frames: #1 t=4000.00 iso=100 fd=4000.03 | #2 t=4000.00 iso=100 fd=4000.03
+09-18 23:30:58.797 I/GuangXiaProbe( 4676):       WARNING step timed out after 36000ms (t=16000.00)
+09-18 23:30:58.951 I/GuangXiaProbe( 4676): exp   16000.00  16000.00  100  100  16000.03  0  100  0.00  0.000
+09-18 23:30:58.952 I/GuangXiaProbe( 4676):       frames: #1 t=16000.00 iso=100 fd=16000.03 | #2 t=16000.00 iso=100 fd=16000.03
+09-18 23:30:58.952 I/GuangXiaProbe( 4676): --- gain axis: t=10.00 ---
+09-18 23:30:58.952 I/GuangXiaProbe( 4676): kind  req_iso  applied_iso  applied_t_ms  boost  yMean  satFrac
+09-18 23:31:14.801 I/GuangXiaProbe( 4676):       WARNING step timed out after 5000ms (t=10.00)
+09-18 23:31:14.953 I/GuangXiaProbe( 4676): iso   100  -1  n/a  null  0.03  0.000
+09-18 23:31:14.954 I/GuangXiaProbe( 4676):       frames: 
+09-18 23:31:30.721 I/GuangXiaProbe( 4676):       WARNING step timed out after 5000ms (t=10.00)
+09-18 23:31:30.876 I/GuangXiaProbe( 4676): iso   200  -1  n/a  null  0.04  0.000
+09-18 23:31:30.876 I/GuangXiaProbe( 4676):       frames: 
+09-18 23:31:31.543 I/GuangXiaProbe( 4676): iso   400  400  10.00  100  11.70  0.000
+09-18 23:31:31.543 I/GuangXiaProbe( 4676):       frames: #1 t=10.00 iso=400 fd=33.35 | #2 t=10.00 iso=400 fd=33.35 | #3 t=10.00 iso=400 fd=33.35 | #4 t=10.00 iso=400 fd=33.35 | #5 t=10.00 iso=400 fd=33.35 | #6 t=10.00 iso=400 fd=33.35
+09-18 23:31:31.979 I/GuangXiaProbe( 4676): iso   800  800  10.00  100  0.00  0.000
+09-18 23:31:31.980 I/GuangXiaProbe( 4676):       frames: #1 t=10.00 iso=800 fd=33.35 | #2 t=10.00 iso=800 fd=33.35 | #3 t=10.00 iso=800 fd=33.35 | #4 t=10.00 iso=800 fd=33.35 | #5 t=10.00 iso=800 fd=33.35 | #6 t=10.00 iso=800 fd=33.35
+09-18 23:31:32.405 I/GuangXiaProbe( 4676): iso   1600  1600  10.00  100  0.00  0.000
+09-18 23:31:32.406 I/GuangXiaProbe( 4676):       frames: #1 t=10.00 iso=1600 fd=33.35 | #2 t=10.00 iso=1600 fd=33.35 | #3 t=10.00 iso=1600 fd=33.35 | #4 t=10.00 iso=1600 fd=33.35 | #5 t=10.00 iso=1600 fd=33.35 | #6 t=10.00 iso=1600 fd=33.35
+09-18 23:31:32.842 I/GuangXiaProbe( 4676): iso   3200  3200  10.00  100  0.00  0.000
+09-18 23:31:32.842 I/GuangXiaProbe( 4676):       frames: #1 t=10.00 iso=3200 fd=33.35 | #2 t=10.00 iso=3200 fd=33.35 | #3 t=10.00 iso=3200 fd=33.35 | #4 t=10.00 iso=3200 fd=33.35 | #5 t=10.00 iso=3200 fd=33.35 | #6 t=10.00 iso=3200 fd=33.35
+09-18 23:31:33.273 I/GuangXiaProbe( 4676): iso   6400  6400  10.00  100  0.00  0.000
+09-18 23:31:33.273 I/GuangXiaProbe( 4676):       frames: #1 t=10.00 iso=6400 fd=33.35 | #2 t=10.00 iso=6400 fd=33.35 | #3 t=10.00 iso=6400 fd=33.35 | #4 t=10.00 iso=6400 fd=33.35 | #5 t=10.00 iso=6400 fd=33.35 | #6 t=10.00 iso=6400 fd=33.35
+09-18 23:31:33.702 I/GuangXiaProbe( 4676): iso   12800  12800  10.00  100  0.00  0.000
+09-18 23:31:33.702 I/GuangXiaProbe( 4676):       frames: #1 t=10.00 iso=12800 fd=33.35 | #2 t=10.00 iso=12800 fd=33.35 | #3 t=10.00 iso=12800 fd=33.35 | #4 t=10.00 iso=12800 fd=33.35 | #5 t=10.00 iso=12800 fd=33.35 | #6 t=10.00 iso=12800 fd=33.35
+09-18 23:31:34.136 I/GuangXiaProbe( 4676): iso   19200  19200  10.00  100  0.02  0.000
+09-18 23:31:34.136 I/GuangXiaProbe( 4676):       frames: #1 t=10.00 iso=19200 fd=33.35 | #2 t=10.00 iso=19200 fd=33.35 | #3 t=10.00 iso=19200 fd=33.35 | #4 t=10.00 iso=19200 fd=33.35 | #5 t=10.00 iso=19200 fd=33.35 | #6 t=10.00 iso=19200 fd=33.35
+09-18 23:31:34.290 I/GuangXiaProbe( 4676): report written to /storage/emulated/0/Android/data/com.guangxia.filmtools.diagnostic/files/metering-probe.txt
+09-18 23:33:25.496 I/GuangXiaProbe( 6263): === exposure probe start camera=0 build=PME110_16.0.10.500(CN01) ===
+09-18 23:33:25.499 I/GuangXiaProbe( 6263): --- characteristics 0 ---
+09-18 23:33:25.499 I/GuangXiaProbe( 6263): lens.apertures=[1.6]
+09-18 23:33:25.499 I/GuangXiaProbe( 6263): lens.focalLengths=[6.06]
+09-18 23:33:25.499 I/GuangXiaProbe( 6263): hardwareLevel=3
+09-18 23:33:25.499 I/GuangXiaProbe( 6263): capabilities=[0, 1, 2, 5, 3, 6, 7, 9, 11, 18, 19, 20]
+09-18 23:33:25.499 I/GuangXiaProbe( 6263): control.availableModes=[0, 1, 2, 3]
+09-18 23:33:25.499 I/GuangXiaProbe( 6263): control.aeAvailableModes=[0, 1, 2, 3]
+09-18 23:33:25.499 I/GuangXiaProbe( 6263): control.aeLockAvailable=true
+09-18 23:33:25.499 I/GuangXiaProbe( 6263): control.awbLockAvailable=true
+09-18 23:33:25.499 I/GuangXiaProbe( 6263): control.aeAntibandingModes=[0, 1, 2, 3]
+09-18 23:33:25.500 I/GuangXiaProbe( 6263): sensor.exposureTimeRange=[100000, 32000000000]
+09-18 23:33:25.500 I/GuangXiaProbe( 6263): sensor.sensitivityRange=[100, 19200]
+09-18 23:33:25.500 I/GuangXiaProbe( 6263): sensor.maxAnalogSensitivity=6400
+09-18 23:33:25.500 I/GuangXiaProbe( 6263): sensor.maxFrameDuration=32000000000
+09-18 23:33:25.500 I/GuangXiaProbe( 6263): sensor.whiteLevel=1023
+09-18 23:33:25.500 I/GuangXiaProbe( 6263): tonemap.availableModes=[0, 1, 2]
+09-18 23:33:25.500 I/GuangXiaProbe( 6263): noiseReduction.availableModes=[0, 1, 2, 3, 4]
+09-18 23:33:25.500 I/GuangXiaProbe( 6263): edge.availableModes=[0, 1, 2, 3]
+09-18 23:33:25.508 I/GuangXiaProbe( 6263): scaler.rawSizes=[4080x3072]
+09-18 23:33:25.519 I/GuangXiaProbe( 6263): yuvSize=640x480
+09-18 23:33:25.615 I/GuangXiaProbe( 6263): --- warm-up (iso=100 t=10.00) ---
+09-18 23:33:26.146 I/GuangXiaProbe( 6263): warm-up images=10 min=5.93 med=10.83 max=18.46 sat=0.000 plane=rowStride=640 pixelStride=1 buffer=307200 crop=Rect(0, 0 - 640, 480)
+09-18 23:33:26.146 I/GuangXiaProbe( 6263): --- exposure axis: iso=100, frameDuration=max(t, 33ms) ---
+09-18 23:33:26.146 I/GuangXiaProbe( 6263): kind  iso  req_t_ms  applied_t_ms  applied_iso  applied_fd_ms  aeMode  boost  luma
+09-18 23:33:26.612 I/GuangXiaProbe( 6263): exp   100  0.100  0.100  100  33.35  0  100  images=14 min=0.00 med=5.59 max=15.75 sat=0.000
+09-18 23:33:26.612 I/GuangXiaProbe( 6263):       frames: #1 t=0.100 iso=100 fd=33.35 | #2 t=0.100 iso=100 fd=33.35 | #3 t=0.100 iso=100 fd=33.35 | #4 t=0.100 iso=100 fd=33.35 | #5 t=0.100 iso=100 fd=33.35 | #6 t=0.100 iso=100 fd=33.35
+09-18 23:33:27.092 I/GuangXiaProbe( 6263): exp   100  0.300  0.300  100  33.35  0  100  images=14 min=0.00 med=0.00 max=0.03 sat=0.000
+09-18 23:33:27.092 I/GuangXiaProbe( 6263):       frames: #1 t=0.300 iso=100 fd=33.35 | #2 t=0.300 iso=100 fd=33.35 | #3 t=0.300 iso=100 fd=33.35 | #4 t=0.300 iso=100 fd=33.35 | #5 t=0.300 iso=100 fd=33.35 | #6 t=0.300 iso=100 fd=33.35
+09-18 23:33:27.589 I/GuangXiaProbe( 6263): exp   100  1.00  1.00  100  33.35  0  100  images=15 min=0.00 med=0.21 max=0.38 sat=0.000
+09-18 23:33:27.589 I/GuangXiaProbe( 6263):       frames: #1 t=1.00 iso=100 fd=33.35 | #2 t=1.00 iso=100 fd=33.35 | #3 t=1.00 iso=100 fd=33.35 | #4 t=1.00 iso=100 fd=33.35 | #5 t=1.00 iso=100 fd=33.35 | #6 t=1.00 iso=100 fd=33.35
+09-18 23:33:28.094 I/GuangXiaProbe( 6263): exp   100  3.00  3.00  100  33.35  0  100  images=15 min=0.26 med=1.46 max=1.68 sat=0.000
+09-18 23:33:28.094 I/GuangXiaProbe( 6263):       frames: #1 t=3.00 iso=100 fd=33.35 | #2 t=3.00 iso=100 fd=33.35 | #3 t=3.00 iso=100 fd=33.35 | #4 t=3.00 iso=100 fd=33.35 | #5 t=3.00 iso=100 fd=33.35 | #6 t=3.00 iso=100 fd=33.35
+09-18 23:33:28.593 I/GuangXiaProbe( 6263): exp   100  10.00  10.00  100  33.35  0  100  images=15 min=1.47 med=5.77 max=5.87 sat=0.000
+09-18 23:33:28.594 I/GuangXiaProbe( 6263):       frames: #1 t=10.00 iso=100 fd=33.35 | #2 t=10.00 iso=100 fd=33.35 | #3 t=10.00 iso=100 fd=33.35 | #4 t=10.00 iso=100 fd=33.35 | #5 t=10.00 iso=100 fd=33.35 | #6 t=10.00 iso=100 fd=33.35
+09-18 23:33:29.099 I/GuangXiaProbe( 6263): exp   100  33.00  33.00  100  33.35  0  100  images=15 min=5.77 med=18.67 max=18.91 sat=0.000
+09-18 23:33:29.099 I/GuangXiaProbe( 6263):       frames: #1 t=33.00 iso=100 fd=33.35 | #2 t=33.00 iso=100 fd=33.35 | #3 t=33.00 iso=100 fd=33.35 | #4 t=33.00 iso=100 fd=33.35 | #5 t=33.00 iso=100 fd=33.35 | #6 t=33.00 iso=100 fd=33.35
+09-18 23:33:30.073 I/GuangXiaProbe( 6263): exp   100  100.00  100.00  100  100.03  0  100  images=12 min=18.95 med=39.70 max=46.86 sat=0.000
+09-18 23:33:30.073 I/GuangXiaProbe( 6263):       frames: #1 t=100.00 iso=100 fd=100.03 | #2 t=100.00 iso=100 fd=100.03 | #3 t=100.00 iso=100 fd=100.03 | #4 t=100.00 iso=100 fd=100.03 | #5 t=100.00 iso=100 fd=100.03 | #6 t=100.00 iso=100 fd=100.03
+09-18 23:33:31.710 I/GuangXiaProbe( 6263): exp   100  300.00  300.00  100  300.03  0  100  images=7 min=46.47 med=58.47 max=92.49 sat=0.000
+09-18 23:33:31.711 I/GuangXiaProbe( 6263):       frames: #1 t=300.00 iso=100 fd=300.03 | #2 t=300.00 iso=100 fd=300.03 | #3 t=300.00 iso=100 fd=300.03 | #4 t=300.00 iso=100 fd=300.03
+09-18 23:33:36.314 I/GuangXiaProbe( 6263): exp   100  1000.00  1000.00  100  1000.03  0  100  images=6 min=92.21 med=128.25 max=157.79 sat=0.000
+09-18 23:33:36.314 I/GuangXiaProbe( 6263):       frames: #1 t=1000.00 iso=100 fd=1000.03 | #2 t=1000.00 iso=100 fd=1000.03 | #3 t=1000.00 iso=100 fd=1000.03 | #4 t=1000.00 iso=100 fd=1000.03
+09-18 23:33:38.430 I/GuangXiaProbe( 6263): --- exposure axis: iso=6400, frameDuration=max(t, 33ms) ---
+09-18 23:33:38.430 I/GuangXiaProbe( 6263): kind  iso  req_t_ms  applied_t_ms  applied_iso  applied_fd_ms  aeMode  boost  luma
+09-18 23:33:38.932 I/GuangXiaProbe( 6263): exp   6400  0.100  0.100  6400  33.35  0  100  images=15 min=3.10 med=3.88 max=6.90 sat=0.000
+09-18 23:33:38.933 I/GuangXiaProbe( 6263):       frames: #1 t=0.100 iso=6400 fd=33.35 | #2 t=0.100 iso=6400 fd=33.35 | #3 t=0.100 iso=6400 fd=33.35 | #4 t=0.100 iso=6400 fd=33.35 | #5 t=0.100 iso=6400 fd=33.35 | #6 t=0.100 iso=6400 fd=33.35
+09-18 23:33:39.426 I/GuangXiaProbe( 6263): exp   6400  0.300  0.300  6400  33.35  0  100  images=15 min=3.04 med=9.84 max=10.30 sat=0.000
+09-18 23:33:39.426 I/GuangXiaProbe( 6263):       frames: #1 t=0.300 iso=6400 fd=33.35 | #2 t=0.300 iso=6400 fd=33.35 | #3 t=0.300 iso=6400 fd=33.35 | #4 t=0.300 iso=6400 fd=33.35 | #5 t=0.300 iso=6400 fd=33.35 | #6 t=0.300 iso=6400 fd=33.35
+09-18 23:33:39.925 I/GuangXiaProbe( 6263): exp   6400  1.00  1.00  6400  33.35  0  100  images=15 min=10.31 med=29.70 max=30.72 sat=0.000
+09-18 23:33:39.925 I/GuangXiaProbe( 6263):       frames: #1 t=1.00 iso=6400 fd=33.35 | #2 t=1.00 iso=6400 fd=33.35 | #3 t=1.00 iso=6400 fd=33.35 | #4 t=1.00 iso=6400 fd=33.35 | #5 t=1.00 iso=6400 fd=33.35 | #6 t=1.00 iso=6400 fd=33.35
+09-18 23:33:40.460 I/GuangXiaProbe( 6263): exp   6400  3.00  3.00  6400  33.35  0  100  images=15 min=30.73 med=67.90 max=69.45 sat=0.000
+09-18 23:33:40.461 I/GuangXiaProbe( 6263):       frames: #1 t=3.00 iso=6400 fd=33.35 | #2 t=3.00 iso=6400 fd=33.35 | #3 t=3.00 iso=6400 fd=33.35 | #4 t=3.00 iso=6400 fd=33.35 | #5 t=3.00 iso=6400 fd=33.35 | #6 t=3.00 iso=6400 fd=33.35
+09-18 23:33:40.957 I/GuangXiaProbe( 6263): exp   6400  10.00  10.00  6400  33.35  0  100  images=15 min=68.69 med=130.95 max=131.90 sat=0.000
+09-18 23:33:40.958 I/GuangXiaProbe( 6263):       frames: #1 t=10.00 iso=6400 fd=33.35 | #2 t=10.00 iso=6400 fd=33.35 | #3 t=10.00 iso=6400 fd=33.35 | #4 t=10.00 iso=6400 fd=33.35 | #5 t=10.00 iso=6400 fd=33.35 | #6 t=10.00 iso=6400 fd=33.35
+09-18 23:33:41.457 I/GuangXiaProbe( 6263): exp   6400  33.00  33.00  6400  33.35  0  100  images=15 min=131.80 med=198.18 max=200.74 sat=0.068
+09-18 23:33:41.458 I/GuangXiaProbe( 6263):       frames: #1 t=33.00 iso=6400 fd=33.35 | #2 t=33.00 iso=6400 fd=33.35 | #3 t=33.00 iso=6400 fd=33.35 | #4 t=33.00 iso=6400 fd=33.35 | #5 t=33.00 iso=6400 fd=33.35 | #6 t=33.00 iso=6400 fd=33.35
+09-18 23:33:42.428 I/GuangXiaProbe( 6263): exp   6400  100.00  100.00  6400  100.03  0  100  images=12 min=201.44 med=236.14 max=243.80 sat=0.236
+09-18 23:33:42.428 I/GuangXiaProbe( 6263):       frames: #1 t=100.00 iso=6400 fd=100.03 | #2 t=100.00 iso=6400 fd=100.03 | #3 t=100.00 iso=6400 fd=100.03 | #4 t=100.00 iso=6400 fd=100.03 | #5 t=100.00 iso=6400 fd=100.03 | #6 t=100.00 iso=6400 fd=100.03
+09-18 23:33:44.052 I/GuangXiaProbe( 6263): exp   6400  300.00  300.00  6400  300.03  0  100  images=7 min=205.67 med=244.30 max=252.94 sat=0.441
+09-18 23:33:44.053 I/GuangXiaProbe( 6263):       frames: #1 t=300.00 iso=6400 fd=300.03 | #2 t=300.00 iso=6400 fd=300.03 | #3 t=300.00 iso=6400 fd=300.03 | #4 t=300.00 iso=6400 fd=300.03
+09-18 23:33:48.664 I/GuangXiaProbe( 6263): exp   6400  1000.00  1000.00  6400  1000.03  0  100  images=6 min=198.73 med=252.99 max=253.80 sat=0.497
+09-18 23:33:48.665 I/GuangXiaProbe( 6263):       frames: #1 t=1000.00 iso=6400 fd=1000.03 | #2 t=1000.00 iso=6400 fd=1000.03 | #3 t=1000.00 iso=6400 fd=1000.03 | #4 t=1000.00 iso=6400 fd=1000.03
+09-18 23:33:50.753 I/GuangXiaProbe( 6263): --- gain axis: t=10.00 ---
+09-18 23:33:50.754 I/GuangXiaProbe( 6263): kind  req_iso  applied_iso  applied_t_ms  boost  luma
+09-18 23:33:51.257 I/GuangXiaProbe( 6263): iso   100  100  10.00  100  images=14 min=5.36 med=5.45 max=6.41 sat=0.000
+09-18 23:33:51.257 I/GuangXiaProbe( 6263):       frames: #1 t=10.00 iso=100 fd=33.35 | #2 t=10.00 iso=100 fd=33.35 | #3 t=10.00 iso=100 fd=33.35 | #4 t=10.00 iso=100 fd=33.35 | #5 t=10.00 iso=100 fd=33.35 | #6 t=10.00 iso=100 fd=33.35
+09-18 23:33:51.753 I/GuangXiaProbe( 6263): iso   200  200  10.00  100  images=15 min=5.36 med=11.00 max=11.50 sat=0.000
+09-18 23:33:51.753 I/GuangXiaProbe( 6263):       frames: #1 t=10.00 iso=200 fd=33.35 | #2 t=10.00 iso=200 fd=33.35 | #3 t=10.00 iso=200 fd=33.35 | #4 t=10.00 iso=200 fd=33.35 | #5 t=10.00 iso=200 fd=33.35 | #6 t=10.00 iso=200 fd=33.35
+09-18 23:33:52.278 I/GuangXiaProbe( 6263): iso   400  400  10.00  100  images=15 min=11.54 med=21.36 max=21.78 sat=0.000
+09-18 23:33:52.279 I/GuangXiaProbe( 6263):       frames: #1 t=10.00 iso=400 fd=33.35 | #2 t=10.00 iso=400 fd=33.35 | #3 t=10.00 iso=400 fd=33.35 | #4 t=10.00 iso=400 fd=33.35 | #5 t=10.00 iso=400 fd=33.35 | #6 t=10.00 iso=400 fd=33.35
+09-18 23:33:52.779 I/GuangXiaProbe( 6263): iso   800  800  10.00  100  images=15 min=21.80 med=38.16 max=38.62 sat=0.000
+09-18 23:33:52.780 I/GuangXiaProbe( 6263):       frames: #1 t=10.00 iso=800 fd=33.35 | #2 t=10.00 iso=800 fd=33.35 | #3 t=10.00 iso=800 fd=33.35 | #4 t=10.00 iso=800 fd=33.35 | #5 t=10.00 iso=800 fd=33.35 | #6 t=10.00 iso=800 fd=33.35
+09-18 23:33:53.286 I/GuangXiaProbe( 6263): iso   1600  1600  10.00  100  images=15 min=38.71 med=61.87 max=63.20 sat=0.000
+09-18 23:33:53.287 I/GuangXiaProbe( 6263):       frames: #1 t=10.00 iso=1600 fd=33.35 | #2 t=10.00 iso=1600 fd=33.35 | #3 t=10.00 iso=1600 fd=33.35 | #4 t=10.00 iso=1600 fd=33.35 | #5 t=10.00 iso=1600 fd=33.35 | #6 t=10.00 iso=1600 fd=33.35
+09-18 23:33:53.785 I/GuangXiaProbe( 6263): iso   3200  3200  10.00  100  images=15 min=63.29 med=94.84 max=95.48 sat=0.000
+09-18 23:33:53.785 I/GuangXiaProbe( 6263):       frames: #1 t=10.00 iso=3200 fd=33.35 | #2 t=10.00 iso=3200 fd=33.35 | #3 t=10.00 iso=3200 fd=33.35 | #4 t=10.00 iso=3200 fd=33.35 | #5 t=10.00 iso=3200 fd=33.35 | #6 t=10.00 iso=3200 fd=33.35
+09-18 23:33:54.280 I/GuangXiaProbe( 6263): iso   6400  6400  10.00  100  images=15 min=95.62 med=129.61 max=130.27 sat=0.000
+09-18 23:33:54.280 I/GuangXiaProbe( 6263):       frames: #1 t=10.00 iso=6400 fd=33.35 | #2 t=10.00 iso=6400 fd=33.35 | #3 t=10.00 iso=6400 fd=33.35 | #4 t=10.00 iso=6400 fd=33.35 | #5 t=10.00 iso=6400 fd=33.35 | #6 t=10.00 iso=6400 fd=33.35
+09-18 23:33:54.781 I/GuangXiaProbe( 6263): iso   12800  12800  10.00  100  images=15 min=130.38 med=170.52 max=172.21 sat=0.018
+09-18 23:33:54.781 I/GuangXiaProbe( 6263):       frames: #1 t=10.00 iso=12800 fd=33.35 | #2 t=10.00 iso=12800 fd=33.35 | #3 t=10.00 iso=12800 fd=33.35 | #4 t=10.00 iso=12800 fd=33.35 | #5 t=10.00 iso=12800 fd=33.35 | #6 t=10.00 iso=12800 fd=33.35
+09-18 23:33:55.272 I/GuangXiaProbe( 6263): iso   19200  19200  10.00  100  images=15 min=173.03 med=200.64 max=202.47 sat=0.090
+09-18 23:33:55.272 I/GuangXiaProbe( 6263):       frames: #1 t=10.00 iso=19200 fd=33.35 | #2 t=10.00 iso=19200 fd=33.35 | #3 t=10.00 iso=19200 fd=33.35 | #4 t=10.00 iso=19200 fd=33.35 | #5 t=10.00 iso=19200 fd=33.35 | #6 t=10.00 iso=19200 fd=33.35
+09-18 23:33:55.384 I/GuangXiaProbe( 6263): report written to /storage/emulated/0/Android/data/com.guangxia.filmtools.diagnostic/files/metering-probe.txt
+09-18 23:34:22.029 I/GuangXiaProbe( 6815): === raw probe start camera=0 rawSizes=[4080x3072] ===
+09-18 23:34:22.939 I/GuangXiaProbe( 6815): raw probe applied iso=400 t=10.00 fd=33.35 rawFrames=14 rawMean=67.0 rawStride=rowStride=8160 pixelStride=2
+09-18 23:34:23.067 I/GuangXiaProbe( 6815): report written to /storage/emulated/0/Android/data/com.guangxia.filmtools.diagnostic/files/metering-probe.txt

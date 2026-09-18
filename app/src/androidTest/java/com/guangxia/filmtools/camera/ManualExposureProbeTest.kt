@@ -11,6 +11,10 @@ import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.media.Image
 import android.media.ImageReader
 import android.os.Build
@@ -382,6 +386,190 @@ class ManualExposureProbeTest {
             }
         }
         return null
+    }
+
+    /**
+     * Is the ambient light sensor usable as a second, absolutely-calibrated photometric channel?
+     *
+     * The ALS is factory-calibrated per unit and measures *incident* illuminance, so it does not
+     * go through the camera AE, the ISO convention or the vendor tone curve at all. If its offset
+     * from the camera reading is stable, it can anchor the camera's unknown absolute scale with
+     * no user calibration.
+     *
+     * Phase 1 (this method) only asks whether it produces sane lux at all.
+     */
+    @Test
+    fun ambientLightProbe() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val manager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+
+        log("=== ambient light sensors ===")
+        val candidates = manager.getSensorList(Sensor.TYPE_ALL).filter {
+            it.type == Sensor.TYPE_LIGHT ||
+                it.name.contains("light", ignoreCase = true) ||
+                runCatching { it.stringType.contains("light", ignoreCase = true) }.getOrDefault(false)
+        }
+        candidates.forEach { sensor ->
+            log(
+                "candidate name='${sensor.name}' vendor='${sensor.vendor}' type=${sensor.type} " +
+                    "stringType=${runCatching { sensor.stringType }.getOrDefault("?")} " +
+                    "maxRange=${sensor.maximumRange} resolution=${sensor.resolution} " +
+                    "minDelay=${sensor.minDelay} maxDelay=${sensor.maxDelay} " +
+                    "wakeUp=${runCatching { sensor.isWakeUpSensor }.getOrDefault(false)}",
+            )
+        }
+        log("default TYPE_LIGHT = '${manager.getDefaultSensor(Sensor.TYPE_LIGHT)?.name ?: "null"}'")
+
+        // Subscribing to a vendor fused sensor can block indefinitely, so every registration runs
+        // on its own daemon thread and the test never joins it.
+        candidates.forEach { sensor ->
+            val samples = java.util.Collections.synchronizedList(mutableListOf<String>())
+            val listener = object : SensorEventListener {
+                override fun onSensorChanged(event: SensorEvent) {
+                    samples += "%d [%s]".format(
+                        event.timestamp,
+                        event.values.joinToString(", ") { "%.4f".format(it) },
+                    )
+                }
+
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+            }
+            val registered = java.util.concurrent.atomic.AtomicBoolean(false)
+            val started = java.util.concurrent.atomic.AtomicBoolean(false)
+            Thread {
+                started.set(true)
+                runCatching {
+                    registered.set(manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL))
+                }
+            }.apply { isDaemon = true; name = "als-probe-${sensor.type}" }.start()
+
+            Thread.sleep(SENSOR_WINDOW_MILLIS)
+
+            val timedOut = !started.get()
+            log(
+                "sensor '${sensor.name}' type=${sensor.type} registered=${registered.get()} " +
+                    "events=${samples.size} subscribeStuck=${!registered.get() && !timedOut}",
+            )
+            samples.take(6).forEach { log("    $it") }
+            val luxes = samples.mapNotNull {
+                it.substringAfter("[").substringBefore("]").split(",").firstOrNull()
+                    ?.trim()?.toDoubleOrNull()
+            }
+            if (luxes.isNotEmpty()) {
+                val sorted = luxes.sorted()
+                log(
+                    "    lux[0]: n=${sorted.size} min=%.2f med=%.2f max=%.2f".format(
+                        sorted.first(), sorted[sorted.size / 2], sorted.last(),
+                    ),
+                )
+            }
+            if (registered.get()) {
+                Thread { runCatching { manager.unregisterListener(listener) } }
+                    .apply { isDaemon = true }.start()
+            }
+        }
+
+        writeReport(context)
+    }
+
+    /**
+     * Paired run: camera (AE on, i.e. exactly what the shipping app reads) and the ambient light
+     * sensor sampled together. The user changes the room light part-way through.
+     *
+     * If `EV(camera) - EV(ALS)` stays constant across the change, the ALS can anchor the camera's
+     * absolute scale; if it drifts with illumination, it cannot.
+     */
+    @Test
+    fun lightFusionProbe() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val light = sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT)
+        val als = java.util.Collections.synchronizedList(mutableListOf<Pair<Long, Double>>())
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                if (event.sensor.type == Sensor.TYPE_LIGHT && event.values.isNotEmpty()) {
+                    als += event.timestamp to event.values[0].toDouble()
+                }
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        if (light != null) sensorManager.registerListener(listener, light, SensorManager.SENSOR_DELAY_GAME)
+
+        val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val cameraId = chooseCamera(manager)
+        val chars = manager.getCameraCharacteristics(cameraId)
+        val aperture = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)?.firstOrNull()?.toDouble() ?: 1.6
+        val (yuvWidth, yuvHeight) = pickYuvSize(manager, cameraId)
+
+        log("=== light fusion probe camera=$cameraId aperture=$aperture als=${light?.name ?: "none"} ===")
+        log("t_s  camera_ev  als_lux  als_ev  yuv_median  iso  exposure_ms")
+
+        val thread = HandlerThread("GuangXiaFusion").apply { start() }
+        val handler = Handler(thread.looper)
+        val reader = ImageReader.newInstance(yuvWidth, yuvHeight, ImageFormat.YUV_420_888, 3)
+        val luma = LumaStats()
+        reader.setOnImageAvailableListener({ r -> luma.consume(r) }, handler)
+
+        var device: CameraDevice? = null
+        var session: CameraCaptureSession? = null
+        val latest = java.util.concurrent.atomic.AtomicReference<Array<Double>>()
+        try {
+            device = openCamera(manager, cameraId, handler)
+            session = createSession(device, listOf(reader.surface), handler)
+            val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                addTarget(reader.surface)
+                set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
+                set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_ON)
+            }
+            session.setRepeatingRequest(builder.build(), object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureCompleted(
+                    s: CameraCaptureSession,
+                    request: CaptureRequest,
+                    result: TotalCaptureResult,
+                ) {
+                    val t = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: return
+                    val iso = result.get(CaptureResult.SENSOR_SENSITIVITY) ?: return
+                    if (t <= 0 || iso <= 0) return
+                    val exposureSeconds = t / 1_000_000_000.0
+                    val ev = log2(aperture * aperture * 100.0 / (exposureSeconds * iso))
+                    latest.set(arrayOf(ev, iso.toDouble(), exposureSeconds * 1000.0))
+                }
+            }, handler)
+
+            val started = android.os.SystemClock.elapsedRealtime()
+            while (android.os.SystemClock.elapsedRealtime() - started < FUSION_WINDOW_MILLIS) {
+                Thread.sleep(FUSION_SAMPLE_MILLIS)
+                val snapshot = latest.get()
+                val elapsed = (android.os.SystemClock.elapsedRealtime() - started) / 1000.0
+                val alsValue = synchronized(als) { als.lastOrNull()?.second }
+                val evCam = snapshot?.get(0)
+                val evAls = alsValue?.takeIf { it > 0 }?.let { log2(it / INCIDENT_LUX_PER_EV100) }
+                val median = luma.median()
+                luma.reset()
+                log(
+                    "%.1f  %s  %s  %s  %s  %s  %s".format(
+                        elapsed,
+                        evCam?.let { "%.3f".format(it) } ?: "n/a",
+                        alsValue?.let { "%.1f".format(it) } ?: "n/a",
+                        evAls?.let { "%.3f".format(it) } ?: "n/a",
+                        if (median.isNaN()) "n/a" else "%.1f".format(median),
+                        snapshot?.get(1)?.let { "%.0f".format(it) } ?: "n/a",
+                        snapshot?.get(2)?.let { "%.2f".format(it) } ?: "n/a",
+                    ),
+                )
+            }
+        } catch (t: Throwable) {
+            log("lightFusion=FAILED ${t.javaClass.simpleName}: ${t.message}")
+        } finally {
+            runCatching { session?.close() }
+            runCatching { device?.close() }
+            runCatching { reader.close() }
+            thread.quitSafely()
+            if (light != null) runCatching { sensorManager.unregisterListener(listener) }
+        }
+
+        writeReport(context)
     }
 
     // ---------------------------------------------------------------- reporting
@@ -859,6 +1047,14 @@ class ManualExposureProbeTest {
             33_000_000L,
             100_000_000L,
         )
+
+        const val ALS_WINDOW_MILLIS = 8_000L
+        const val SENSOR_WINDOW_MILLIS = 4_000L
+        const val FUSION_WINDOW_MILLIS = 20_000L
+        const val FUSION_SAMPLE_MILLIS = 500L
+
+        /** Incident-light meter constant: correct exposure at ISO 100 needs E = 2.5 * 2^EV lux. */
+        const val INCIDENT_LUX_PER_EV100 = 2.5
 
         fun log2(value: Double): Double = kotlin.math.ln(value) / kotlin.math.ln(2.0)
 

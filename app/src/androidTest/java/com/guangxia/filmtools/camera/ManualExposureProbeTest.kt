@@ -194,17 +194,22 @@ class ManualExposureProbeTest {
             val base = controller.findMidGrayExposure(stats, GAIN_BASE_NANOS)
             log("base exposure at ISO $BASE_ISO for mid-scale: ${fmtMs(base)} ms")
 
-            // Same sensor signal, four different (ISO, t) pairs. Honest gain + fixed tone
-            // curve => identical luma. Refs bracket the run so scene drift is visible.
+            // Same sensor signal, several (ISO, t) pairs. Honest gain + fixed tone curve =>
+            // identical luma. 6400 is the declared analog ceiling; 12800/19200 are digital,
+            // which is exactly where the compatibility path's dark-scene readings sat
+            // (ISO 7681-9962 in the field log), so the convention is checked across the
+            // analog/digital boundary. Refs bracket the run so scene drift is visible.
             val order = listOf(
                 "ref-A" to (BASE_ISO to base),
                 "iso400" to (400 to base / 4),
                 "iso1600" to (1600 to base / 16),
                 "iso6400" to (6400 to base / 64),
+                "iso12800" to (12800 to base / 128),
+                "iso19200" to (19200 to base / 192),
                 "ref-B" to (BASE_ISO to base),
+                "iso19200-r" to (19200 to base / 192),
+                "iso12800-r" to (12800 to base / 128),
                 "iso6400-r" to (6400 to base / 64),
-                "iso1600-r" to (1600 to base / 16),
-                "iso400-r" to (400 to base / 4),
                 "ref-C" to (BASE_ISO to base),
             )
             log("kind  iso  t_ms  applied_iso  applied_t_ms  luma")

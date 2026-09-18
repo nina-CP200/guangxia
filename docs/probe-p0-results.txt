@@ -1,22 +1,25 @@
 # P0 probe raw output — OPPO PME110 / Android 16 / ColorOS PME110_16.0.10.500(CN01)
-# camera 0, f/1.6, 6.06 mm. Captured 2026-09-18 23:29–23:45 CST.
+# camera 0, f/1.6, 6.06 mm. Captured 2026-09-18 23:29–23:55 CST.
 
-=================== gain-axis self check (last run) ===================
+=========== gain-axis self check, extended across the analog/digital boundary ===========
+# ISO x t held constant; refs bracketed the run. maxAnalogSensitivity = 6400.
 === gain-axis self check camera=0 ===
-      mid-probe t=600.00 median=126.42
+      mid-probe t=600.00 median=98.90
 base exposure at ISO 100 for mid-scale: 600.00 ms
 kind  iso  t_ms  applied_iso  applied_t_ms  luma
-ref-A  100  600.00  100  600.00  images=6 min=128.32 med=130.75 max=130.83 sat=0.000
-iso400  400  150.00  400  150.00  images=7 min=130.99 med=131.39 max=131.66 sat=0.000
-iso1600  1600  37.50  1600  37.50  images=10 min=130.98 med=131.19 max=131.68 sat=0.000
-iso6400  6400  9.38  6400  9.38  images=11 min=129.46 med=129.81 max=131.02 sat=0.000
-ref-B  100  600.00  100  600.00  images=8 min=129.35 med=131.60 max=132.11 sat=0.000
-iso6400-r  6400  9.38  6400  9.38  images=10 min=129.50 med=129.61 max=131.58 sat=0.000
-iso1600-r  1600  37.50  1600  37.50  images=11 min=129.48 med=130.62 max=130.96 sat=0.000
-iso400-r  400  150.00  400  150.00  images=7 min=131.02 med=131.72 max=131.78 sat=0.000
-ref-C  100  600.00  100  600.00  images=6 min=131.76 med=131.81 max=131.82 sat=0.000
+ref-A  100  600.00  100  600.00  images=6 min=98.84 med=98.88 max=98.98 sat=0.000
+iso400  400  150.00  400  150.00  images=7 min=98.79 med=98.81 max=98.84 sat=0.000
+iso1600  1600  37.50  1600  37.50  images=10 min=97.98 med=98.18 max=98.80 sat=0.000
+iso6400  6400  9.38  6400  9.38  images=11 min=96.48 med=96.76 max=97.97 sat=0.000
+iso12800  12800  4.69  12800  4.69  images=12 min=95.23 med=95.79 max=96.50 sat=0.000
+iso19200  19200  3.13  19200  3.13  images=12 min=95.21 med=95.42 max=96.09 sat=0.000
+ref-B  100  600.00  100  600.00  images=8 min=95.15 med=98.84 max=100.21 sat=0.000
+iso19200-r  19200  3.13  19200  3.13  images=10 min=94.14 med=94.91 max=98.79 sat=0.000
+iso12800-r  12800  4.69  12800  4.69  images=12 min=94.86 med=95.22 max=95.67 sat=0.000
+iso6400-r  6400  9.38  6400  9.38  images=12 min=95.27 med=96.37 max=96.66 sat=0.000
+ref-C  100  600.00  100  600.00  images=8 min=96.62 med=99.11 max=99.66 sat=0.000
 
-=================== logcat: exposure ladder x2, gain axis, RAW ===================
+=========== logcat: exposure ladder x2, gain axis, RAW ===========
 --------- beginning of main
 09-18 23:29:55.830 I/GuangXiaProbe( 4676): === exposure probe start camera=0 build=PME110_16.0.10.500(CN01) ===
 09-18 23:29:55.834 I/GuangXiaProbe( 4676): --- characteristics 0 ---

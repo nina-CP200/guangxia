@@ -177,3 +177,24 @@ ref-C  100  600.00  100  600.00  images=8 min=96.62 med=99.11 max=99.66 sat=0.00
 09-18 23:34:22.029 I/GuangXiaProbe( 6815): === raw probe start camera=0 rawSizes=[4080x3072] ===
 09-18 23:34:22.939 I/GuangXiaProbe( 6815): raw probe applied iso=400 t=10.00 fd=33.35 rawFrames=14 rawMean=67.0 rawStride=rowStride=8160 pixelStride=2
 09-18 23:34:23.067 I/GuangXiaProbe( 6815): report written to /storage/emulated/0/Android/data/com.guangxia.filmtools.diagnostic/files/metering-probe.txt
+
+=========== raw vs yuv — condition B (lens covered with two paper napkins) ===========
+=== raw vs yuv: iso=6400 aperture=1.600000023841858 black=64.0 white=1023.0 ===
+t_ms  raw_signal(black-sub)  yuv_median
+1.00  3.33  18.83  rawFrames=13
+3.00  10.09  16.91  rawFrames=26
+10.00  36.49  52.73  rawFrames=39
+33.00  121.94  112.74  rawFrames=52
+100.00  371.93  170.68  rawFrames=63
+--- analysis (iso=6400, aperture=1.600000023841858, usable raw points=5) ---
+  slope@t=1.00 -> 3327 DN/s
+  slope@t=3.00 -> 3362 DN/s
+  slope@t=10.00 -> 3649 DN/s
+  slope@t=33.00 -> 3695 DN/s
+  slope@t=100.00 -> 3719 DN/s
+raw slope (Theil-Sen) = 3727 DN/s over 10 pairs
+raw target signal (18% of range) = 172.6 DN -> t* = 46.31
+median luma at that raw target = 112.74
+EV100 from RAW  = -0.211
+EV100 from YUV  = 0.102  (at median Y=118, t* = 37.28)
+YUV - RAW = +0.313 stops  (tone curve + target choice)

@@ -81,7 +81,7 @@ class ManualExposureProbeTest {
                 device = device,
                 handler = handler,
                 characteristics = manager.getCameraCharacteristics(cameraId),
-                target = reader.surface,
+                targets = listOf(reader.surface),
                 log = ::log,
             )
             controller.probeExposureAxis(stats)
@@ -135,7 +135,7 @@ class ManualExposureProbeTest {
                 device = device,
                 handler = handler,
                 characteristics = manager.getCameraCharacteristics(cameraId),
-                target = rawReader.surface,
+                targets = listOf(rawReader.surface),
                 log = ::log,
             )
             val applied = controller.hold(
@@ -187,7 +187,7 @@ class ManualExposureProbeTest {
                 device = device,
                 handler = handler,
                 characteristics = manager.getCameraCharacteristics(cameraId),
-                target = reader.surface,
+                targets = listOf(reader.surface),
                 log = ::log,
             )
 
@@ -231,6 +231,157 @@ class ManualExposureProbeTest {
         }
 
         writeReport(context)
+    }
+
+    /**
+     * Measures the same scene through both channels at once: the ISP tone-mapped YUV that the
+     * app's current design relies on, and the pre-ISP linear RAW.
+     *
+     * RAW is the internal reference. If the vendor tone curve were a fixed function of the
+     * sensor signal, the EV each channel reports would differ by a constant (the mid-gray
+     * target choice) no matter how bright the scene is. A *varying* difference is direct
+     * evidence of scene-adaptive ISP processing, which is what the field reports of
+     * "overexposed by a non-constant number of stops" imply.
+     */
+    @Test
+    fun rawVsYuvProbe() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val cameraId = chooseCamera(manager)
+        val chars = manager.getCameraCharacteristics(cameraId)
+        val rawSizes = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            ?.getOutputSizes(ImageFormat.RAW_SENSOR)
+            ?.toList()
+            .orEmpty()
+        if (rawSizes.isEmpty()) {
+            log("raw=UNAVAILABLE")
+            writeReport(context)
+            return
+        }
+
+        val size = rawSizes.first()
+        val (yuvWidth, yuvHeight) = pickYuvSize(manager, cameraId)
+        val thread = HandlerThread("GuangXiaRawYuv").apply { start() }
+        val handler = Handler(thread.looper)
+        val rawReader = ImageReader.newInstance(size.width, size.height, ImageFormat.RAW_SENSOR, 2)
+        val yuvReader = ImageReader.newInstance(yuvWidth, yuvHeight, ImageFormat.YUV_420_888, 3)
+        val rawStats = RawStats(blackLevel = RAW_BLACK)
+        val lumaStats = LumaStats()
+        rawReader.setOnImageAvailableListener({ r -> rawStats.consume(r) }, handler)
+        yuvReader.setOnImageAvailableListener({ r -> lumaStats.consume(r) }, handler)
+
+        var device: CameraDevice? = null
+        var session: CameraCaptureSession? = null
+        try {
+            device = openCamera(manager, cameraId, handler)
+            session = createSession(device, listOf(rawReader.surface, yuvReader.surface), handler)
+            val controller = ProbeController(
+                session = session,
+                device = device,
+                handler = handler,
+                characteristics = chars,
+                targets = listOf(rawReader.surface, yuvReader.surface),
+                log = ::log,
+            )
+            val aperture = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)
+                ?.firstOrNull()?.toDouble() ?: 1.6
+            log("=== raw vs yuv: iso=$RAWYUV_ISO aperture=$aperture black=$RAW_BLACK white=$RAW_WHITE ===")
+            log("${rawStatsFormatHeader()}")
+            val samples = mutableListOf<Triple<Long, Double, Double>>()
+            for (nanos in RAWYUV_STEPS_NANOS) {
+                rawStats.reset()
+                lumaStats.reset()
+                val applied = controller.hold(lumaStats, RAWYUV_ISO, nanos, frames = 3)
+                Thread.sleep(250)
+                val raw = rawStats.greenSignal()
+                val yuv = lumaStats.median()
+                samples += Triple(applied.exposureNanos, raw, yuv)
+                log("${fmtMs(applied.exposureNanos)}  ${fmt(raw)}  ${fmt(yuv)}  rawFrames=${rawStats.count}")
+            }
+            analyseRawVsYuv(samples, RAWYUV_ISO, aperture)
+        } catch (t: Throwable) {
+            log("rawVsYuv=FAILED ${t.javaClass.simpleName}: ${t.message}")
+        } finally {
+            runCatching { session?.close() }
+            runCatching { device?.close() }
+            runCatching { rawReader.close() }
+            runCatching { yuvReader.close() }
+            thread.quitSafely()
+        }
+
+        writeReport(context)
+    }
+
+    private fun rawStatsFormatHeader(): String = "t_ms  raw_signal(black-sub)  yuv_median"
+
+    private fun analyseRawVsYuv(samples: List<Triple<Long, Double, Double>>, iso: Int, aperture: Double) {
+        val fullRange = RAW_WHITE - RAW_BLACK
+        // Points whose metering region is already clipping would bias a linear fit low, so keep
+        // only a safe middle band of the RAW range.
+        val usable = samples
+            .filter { it.second.isFinite() && it.second > 1.0 && it.second < 0.55 * fullRange }
+            .sortedBy { it.first }
+        log("--- analysis (iso=$iso, aperture=$aperture, usable raw points=${usable.size}) ---")
+        for ((t, raw, _) in usable) {
+            log("  slope@t=%s -> %.0f DN/s".format(fmtMs(t), raw / (t / 1_000_000_000.0)))
+        }
+        if (usable.size < 2) {
+            log("not enough unsaturated RAW points; need a different light level")
+            return
+        }
+        // Theil-Sen: median of all pairwise slopes, robust against any residual clipping.
+        val pairwise = mutableListOf<Double>()
+        for (i in usable.indices) {
+            for (j in i + 1 until usable.size) {
+                val dt = (usable[j].first - usable[i].first) / 1_000_000_000.0
+                if (dt > 0) pairwise += (usable[j].second - usable[i].second) / dt
+            }
+        }
+        val slope = pairwise.sorted()[pairwise.size / 2]
+        val targetSignal = RAW_GRAY_FRACTION * fullRange
+        val tRawSeconds = targetSignal / slope
+        val evRaw = log2(aperture * aperture * 100.0 / (tRawSeconds * iso))
+
+        val yuvTarget = 118.0
+        val tYuvSeconds = solveExposureForLuma(samples, yuvTarget)
+        val evYuv = if (tYuvSeconds == null) Double.NaN else {
+            log2(aperture * aperture * 100.0 / (tYuvSeconds * iso))
+        }
+
+        log("raw slope (Theil-Sen) = %.0f DN/s over %d pairs".format(slope, pairwise.size))
+        log("raw target signal (%.0f%% of range) = %.1f DN -> t* = %s".format(
+            RAW_GRAY_FRACTION * 100, targetSignal, fmtMs((tRawSeconds * 1e9).toLong())))
+        log("median luma at that raw target = %s".format(
+            samples.sortedBy { it.second }
+                .minByOrNull { kotlin.math.abs(it.second - targetSignal) }
+                ?.let { fmt(it.third) } ?: "n/a"))
+        log("EV100 from RAW  = %.3f".format(evRaw))
+        log(
+            "EV100 from YUV  = %s  (at median Y=%.0f, t* = %s)".format(
+                if (evYuv.isNaN()) "n/a" else "%.3f".format(evYuv),
+                yuvTarget,
+                if (tYuvSeconds == null) "n/a" else fmtMs((tYuvSeconds * 1e9).toLong()),
+            ),
+        )
+        if (!evYuv.isNaN()) {
+            log("YUV - RAW = %+.3f stops  (tone curve + target choice)".format(evYuv - evRaw))
+        }
+    }
+
+    /** Log-log interpolation of the exposure that puts median luma at [target]. */
+    private fun solveExposureForLuma(samples: List<Triple<Long, Double, Double>>, target: Double): Double? {
+        val points = samples.filter { it.third.isFinite() && it.third > 1.0 }.sortedBy { it.first }
+        for (i in 0 until points.size - 1) {
+            val (t1, _, y1) = points[i]
+            val (t2, _, y2) = points[i + 1]
+            if (y1 <= target && target <= y2 && y1 > 0.0) {
+                val fraction = (kotlin.math.ln(target) - kotlin.math.ln(y1)) /
+                    (kotlin.math.ln(y2) - kotlin.math.ln(y1))
+                val logT = kotlin.math.ln(t1.toDouble()) + fraction * (kotlin.math.ln(t2.toDouble()) - kotlin.math.ln(t1.toDouble()))
+                return kotlin.math.exp(logT) / 1_000_000_000.0
+            }
+        }
+        return null
     }
 
     // ---------------------------------------------------------------- reporting
@@ -354,7 +505,7 @@ class ManualExposureProbeTest {
         private val device: CameraDevice,
         private val handler: Handler,
         private val characteristics: CameraCharacteristics,
-        private val target: Surface,
+        private val targets: List<Surface>,
         private val log: (String) -> Unit,
     ) {
         private val sensitivityRange =
@@ -439,7 +590,7 @@ class ManualExposureProbeTest {
             val frameDuration = max(clamped, MIN_FRAME_DURATION_NANOS)
 
             val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-                addTarget(target)
+                targets.forEach { addTarget(it) }
                 set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
                 set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF)
                 set(CaptureRequest.SENSOR_SENSITIVITY, iso)
@@ -593,9 +744,17 @@ class ManualExposureProbeTest {
         }
     }
 
-    private class RawStats {
+    /**
+     * Black-subtracted **green-channel** mean of the centre of the RAW frame.
+     *
+     * RAW is pre-ISP, so this is linear in scene luminance x exposure x gain: it is the one
+     * channel on this device that the vendor tone curve cannot distort. It is therefore the
+     * internal reference the YUV channel is compared against.
+     */
+    private class RawStats(private val blackLevel: Double = 64.0) {
         @Volatile var count = 0
             private set
+        private val greenMeans = mutableListOf<Double>()
         private val means = mutableListOf<Double>()
         private var description = "unknown"
 
@@ -605,29 +764,67 @@ class ManualExposureProbeTest {
             try {
                 val plane = image.planes[0]
                 val buffer = plane.buffer
-                description = "rowStride=${plane.rowStride} pixelStride=${plane.pixelStride}"
+                val stride = plane.rowStride
                 val bytesPerPixel = plane.pixelStride.coerceAtLeast(1)
+                description = "rowStride=$stride pixelStride=$bytesPerPixel ${image.width}x${image.height}"
                 val isWide = bytesPerPixel >= 2
-                var sum = 0L
-                var n = 0L
-                var index = 0
-                val step = 97 * bytesPerPixel
-                while (index + bytesPerPixel <= buffer.capacity() && n < 20_000) {
-                    val value = if (isWide) {
+
+                fun at(col: Int, row: Int): Int {
+                    val index = row * stride + col * bytesPerPixel
+                    return if (isWide) {
                         (buffer.get(index).toInt() and 0xFF) or
                             ((buffer.get(index + 1).toInt() and 0xFF) shl 8)
                     } else {
                         buffer.get(index).toInt() and 0xFF
                     }
-                    sum += value
-                    n++
-                    index += step
                 }
-                if (n > 0) means += sum.toDouble() / n
+
+                // Centre half of the frame, i.e. the same scene region as the YUV metering box.
+                val rowStart = image.height / 4
+                val rowEnd = image.height * 3 / 4
+                val colStart = (image.width / 4) and 1.inv()
+                val colEnd = image.width * 3 / 4
+
+                var greenSum = 0L
+                var greenCount = 0L
+                var allSum = 0L
+                var allCount = 0L
+                var row = rowStart
+                while (row < rowEnd) {
+                    var col = colStart
+                    while (col < colEnd) {
+                        val value = at(col, row)
+                        allSum += value
+                        allCount++
+                        // COLOR_FILTER_ARRANGEMENT is GBRG on this sensor: green is where
+                        // (col + row) is even.
+                        if ((col + row) % 2 == 0) {
+                            greenSum += value
+                            greenCount++
+                        }
+                        col += 7
+                    }
+                    row += 7
+                }
+                if (greenCount > 0) greenMeans += greenSum.toDouble() / greenCount
+                if (allCount > 0) means += allSum.toDouble() / allCount
                 count += 1
             } finally {
                 image.close()
             }
+        }
+
+        @Synchronized
+        fun reset() {
+            greenMeans.clear()
+            means.clear()
+        }
+
+        /** Median of the per-frame black-subtracted green means. */
+        @Synchronized
+        fun greenSignal(): Double {
+            if (greenMeans.isEmpty()) return Double.NaN
+            return greenMeans.sorted()[greenMeans.size / 2] - blackLevel
         }
 
         @Synchronized
@@ -649,6 +846,21 @@ class ManualExposureProbeTest {
         const val GAIN_BASE_NANOS = 600_000_000L
         const val MID_LOW = 60.0
         const val MID_HIGH = 190.0
+
+        const val RAW_BLACK = 64.0
+        const val RAW_WHITE = 1023.0
+        const val RAW_GRAY_FRACTION = 0.18
+        const val RAWYUV_ISO = 6400
+
+        val RAWYUV_STEPS_NANOS = longArrayOf(
+            1_000_000L,
+            3_000_000L,
+            10_000_000L,
+            33_000_000L,
+            100_000_000L,
+        )
+
+        fun log2(value: Double): Double = kotlin.math.ln(value) / kotlin.math.ln(2.0)
 
         val EXPOSURE_STEPS_NANOS = longArrayOf(
             100_000L, // 1/10000

@@ -572,6 +572,163 @@ class ManualExposureProbeTest {
         writeReport(context)
     }
 
+    /**
+     * The saturation anchor (design "D1").
+     *
+     * Instead of asking what exposure the camera *likes*, this asks a physical question: at what
+     * exposure does the sensor fill up? ISO 12232 defines a camera's ISO number by exactly that:
+     *
+     *     S_sat = 78 / H_sat           H_sat = focal-plane exposure at saturation, lux-seconds
+     *     H     = pi * L * t / (4N^2)  L = scene luminance, t = exposure time, N = f-number
+     *
+     * so      L     = 99.3 * N^2 / (S * t_sat)
+     *         EV100 = log2(8 * L) = log2(794.5 * N^2 / (S * t_sat))
+     *
+     * RAW is linear below the knee, so t_sat comes from extrapolating the measured slope to the
+     * white level - the sensor never has to actually clip. No gray card, no reference meter, no
+     * user calibration, and no dependence on the vendor tone curve or the AE target.
+     *
+     * The one residual unknown is which ISO 12232 convention the OEM declared: if the number is
+     * SOS rather than S_sat, S_sat is 1.40x larger and the answer drops by 0.49 stops. Both are
+     * printed, alongside the EV the shipping app would read off the AE in the same session.
+     */
+    @Test
+    fun saturationAnchorProbe() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val cameraId = chooseCamera(manager)
+        val chars = manager.getCameraCharacteristics(cameraId)
+        val rawSizes = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            ?.getOutputSizes(ImageFormat.RAW_SENSOR)
+            ?.toList()
+            .orEmpty()
+        if (rawSizes.isEmpty()) {
+            log("saturationAnchor: no RAW support")
+            writeReport(context)
+            return
+        }
+
+        val aperture = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)
+            ?.firstOrNull()?.toDouble() ?: 1.6
+        val whiteLevel = (chars.get(CameraCharacteristics.SENSOR_INFO_WHITE_LEVEL) ?: 1023).toDouble()
+        val blackLevel = runCatching {
+            chars.get(CameraCharacteristics.SENSOR_BLACK_LEVEL_PATTERN)?.getOffsetForIndex(0, 0)?.toDouble()
+        }.getOrNull() ?: 64.0
+        val fullRange = whiteLevel - blackLevel
+
+        val size = rawSizes.first()
+        val thread = HandlerThread("GuangXiaSat").apply { start() }
+        val handler = Handler(thread.looper)
+        val rawReader = ImageReader.newInstance(size.width, size.height, ImageFormat.RAW_SENSOR, 2)
+        val rawStats = RawStats(blackLevel = blackLevel)
+        rawReader.setOnImageAvailableListener({ r -> rawStats.consume(r) }, handler)
+
+        var device: CameraDevice? = null
+        var session: CameraCaptureSession? = null
+        try {
+            device = openCamera(manager, cameraId, handler)
+            session = createSession(device, listOf(rawReader.surface), handler)
+            val controller = ProbeController(
+                session = session,
+                device = device,
+                handler = handler,
+                characteristics = chars,
+                targets = listOf(rawReader.surface),
+                log = ::log,
+            )
+
+            log("=== saturation anchor: camera=$cameraId aperture=$aperture iso=$SAT_ISO ===")
+            log("black=$blackLevel white=$whiteLevel fullRange=$fullRange")
+            log("t_ms  raw_signal  implied_slope(DN/s)")
+
+            val samples = mutableListOf<Pair<Long, Double>>()
+            for (nanos in SAT_STEPS_NANOS) {
+                rawStats.reset()
+                val applied = controller.hold(null, SAT_ISO, nanos, frames = 3)
+                Thread.sleep(200)
+                val signal = rawStats.greenSignal()
+                samples += applied.exposureNanos to signal
+                log(
+                    "%s  %s  %s".format(
+                        fmtMs(applied.exposureNanos),
+                        fmt(signal),
+                        if (signal.isFinite() && applied.exposureNanos > 0) {
+                            "%.0f".format(signal / (applied.exposureNanos / 1e9))
+                        } else {
+                            "n/a"
+                        },
+                    ),
+                )
+            }
+
+            // Only well-above-black, well-below-clipping points live on the linear section.
+            val usable = samples
+                .filter {
+                    it.second.isFinite() && it.second > fullRange * 0.01 && it.second < fullRange * 0.55
+                }
+                .sortedBy { it.first }
+            log("usable linear points: ${usable.size}")
+            if (usable.size < 2) {
+                log("saturationAnchor: not enough usable points; change the light level and retry")
+            } else {
+                val pairwise = mutableListOf<Double>()
+                for (i in usable.indices) {
+                    for (j in i + 1 until usable.size) {
+                        val dt = (usable[j].first - usable[i].first) / 1e9
+                        if (dt > 0) pairwise += (usable[j].second - usable[i].second) / dt
+                    }
+                }
+                val slope = pairwise.sorted()[pairwise.size / 2] // Theil-Sen, DN/s
+                val tSatSeconds = fullRange / slope
+                val evSat = log2(SAT_EV_CONSTANT * aperture * aperture / (SAT_ISO * tSatSeconds))
+                val evSos = evSat - log2(SAT_TO_SOS_RATIO)
+
+                log("raw slope (Theil-Sen) = %.0f DN/s".format(slope))
+                log("t_sat (extrapolated)  = %s ms".format(fmtMs((tSatSeconds * 1e9).toLong())))
+                log("EV100 if ISO is S_sat = %.3f".format(evSat))
+                log("EV100 if ISO is SOS   = %.3f  (-%.2f stop)".format(evSos, log2(SAT_TO_SOS_RATIO)))
+
+                val evAe = readAeEv(controller, aperture)
+                if (evAe != null) {
+                    log("EV100 from AE triangle = %.3f".format(evAe))
+                    log("  AE - S_sat = %+.3f stops".format(evAe - evSat))
+                    log("  AE - SOS   = %+.3f stops".format(evAe - evSos))
+                } else {
+                    log("EV100 from AE triangle = n/a")
+                }
+            }
+        } catch (t: Throwable) {
+            log("saturationAnchor=FAILED ${t.javaClass.simpleName}: ${t.message}")
+        } finally {
+            runCatching { session?.close() }
+            runCatching { device?.close() }
+            runCatching { rawReader.close() }
+            thread.quitSafely()
+        }
+
+        writeReport(context)
+    }
+
+    /** Switches to ordinary auto exposure and reports the EV the current app would compute. */
+    private fun readAeEv(controller: ProbeController, aperture: Double): Double? {
+        val latest = java.util.concurrent.atomic.AtomicReference<Double>()
+        controller.holdAe { result ->
+            val t = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: return@holdAe
+            val iso = result.get(CaptureResult.SENSOR_SENSITIVITY) ?: return@holdAe
+            if (t <= 0 || iso <= 0) return@holdAe
+            val boost = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                result.get(CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST)
+            } else {
+                null
+            }
+            latest.set(
+                log2(aperture * aperture * 100.0 / ((t / 1e9) * effectiveSensitivity(iso, boost))),
+            )
+        }
+        Thread.sleep(AE_SETTLE_MILLIS)
+        return latest.get()
+    }
+
     // ---------------------------------------------------------------- reporting
 
     private fun writeReport(context: Context) {
@@ -814,6 +971,26 @@ class ManualExposureProbeTest {
             Thread.sleep(SETTLE_MILLIS)
             return applied
         }
+
+        /** Hands the session back to ordinary auto exposure and streams results to [onResult]. */
+        fun holdAe(onResult: (TotalCaptureResult) -> Unit) {
+            val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                targets.forEach { addTarget(it) }
+                set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
+                set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_ON)
+            }
+            val callback = object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureCompleted(
+                    s: CameraCaptureSession,
+                    request: CaptureRequest,
+                    result: TotalCaptureResult,
+                ) {
+                    onResult(result)
+                }
+            }
+            runCatching { session.setRepeatingRequest(builder.build(), callback, handler) }
+                .onFailure { log("      WARNING holdAe failed: ${it.message}") }
+        }
     }
 
     private class Applied {
@@ -1050,6 +1227,27 @@ class ManualExposureProbeTest {
 
         const val ALS_WINDOW_MILLIS = 8_000L
         const val SENSOR_WINDOW_MILLIS = 4_000L
+
+        // --- saturation anchor (D1) -------------------------------------------------------
+        /** Highest analog ISO on most sensors; keeps the measurement out of the digital region. */
+        const val SAT_ISO = 6400
+        const val AE_SETTLE_MILLIS = 2_500L
+
+        /** 8 * 4 * 78 / pi: the whole ISO 12232 + focal-plane-exposure constant folded together. */
+        const val SAT_EV_CONSTANT = 794.5
+
+        /** S_sat / S_sos for an 18% mid-gray placement; the two ISO conventions differ by this. */
+        const val SAT_TO_SOS_RATIO = 1.40
+
+        val SAT_STEPS_NANOS = longArrayOf(
+            100_000L,
+            300_000L,
+            1_000_000L,
+            3_000_000L,
+            10_000_000L,
+            33_000_000L,
+            100_000_000L,
+        )
         const val FUSION_WINDOW_MILLIS = 20_000L
         const val FUSION_SAMPLE_MILLIS = 500L
 

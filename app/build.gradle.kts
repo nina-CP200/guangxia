@@ -48,6 +48,8 @@ android {
 
     buildTypes {
         debug {
+            applicationIdSuffix = ".diagnostic"
+            versionNameSuffix = "-diagnostic"
             signingConfig = signingConfigs.getByName("debug").apply {
                 enableV1Signing = true
                 enableV2Signing = true
@@ -70,7 +72,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     packaging.resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
 }
 
@@ -92,6 +97,7 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)

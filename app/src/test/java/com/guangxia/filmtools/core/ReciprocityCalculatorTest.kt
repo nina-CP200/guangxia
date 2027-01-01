@@ -115,4 +115,23 @@ class ReciprocityCalculatorTest {
         assertNull(result.exposureStops)
         assertEquals(ReciprocitySource.CUSTOM, result.source)
     }
+
+    @Test
+    fun `single point table accepts its published boundary`() {
+        val profile = ReciprocityCalculator.profiles.first { it.id == "kodak-e100" }
+
+        val result = ReciprocityCalculator.calculate(profile, 10.0)
+
+        assertEquals(10.0, result.correctedSeconds!!, 0.001)
+    }
+
+    @Test
+    fun `custom power law is continuous at arbitrary onset and never shortens exposure`() {
+        val profile = ReciprocityCalculator.customProfile("测试胶卷", exponent = 1.3, onsetSeconds = 10.0)
+        val justAfter = ReciprocityCalculator.calculate(profile, 10.001)
+        assertEquals(10.0013, justAfter.correctedSeconds!!, 0.001)
+
+        val subSecond = ReciprocityCalculator.customProfile("测试胶卷", exponent = 1.3, onsetSeconds = 0.5)
+        assertTrue(ReciprocityCalculator.calculate(subSecond, 0.6).correctedSeconds!! > 0.6)
+    }
 }

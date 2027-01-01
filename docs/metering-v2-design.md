@@ -449,3 +449,82 @@ AALLightSensor: oldLux=0 [SA:-1 LA:-1] newLux=0 (oriLux: 0)
 4. 未验证的保留项：本次测试房间里极暗（00:28），fusion 层可能因低光/低置信度而拒绝输出。**换到正常照明、重启后再验一次**，才能给 ALS 判死刑。
 
 本次探针代码：`ManualExposureProbeTest#ambientLightProbe`（抗卡死：每个传感器在独立 daemon 线程上注册）。
+
+---
+
+## 12. 落地：首启自动检测 + 数码相机校准（SOS / S_sat）与两条设备路径
+
+> 状态：已实现于 `feature/metering-v2` 工作区；单元测试与构建通过，真机效果待验证。
+
+### 12.1 问题定义
+
+Android camera2 只规定 `SENSOR_SENSITIVITY` 是 "standard ISO sensitivity value, as defined in
+ISO 12232:2006"，而该标准同时定义了 SOS、饱和速度 `S_sat` 和 REI。同一物理增益下
+`S_sat = 1.40 × SOS`，即两套口径相差 `log2(1.40) = 0.485 EV`。厂商各报各的，于是部分机型
+出现稳定半档偏差。
+
+纯机内无法判定绝对刻度：把所有申报 ISO 乘同一个常数，RAW/YUV 像素完全不变。必须引入
+一个设备外的参考；本方案用用户手里的数码相机，而不是太阳、灰卡或测光表。
+
+### 12.2 首次进入：先自动检测，读不到再校准
+
+1. 枚举 `CameraCharacteristics` 的静态、request、result key，找厂商是否暴露了 ISO
+   口径/敏感度类型字段（Android 没有标准字段，只能碰运气）。
+2. 如果没有，用当前预览会话拍一张临时 JPEG，读 EXIF 2.3 的 `SensitivityType`：
+   - `1` = SOS；
+   - `3` = ISO speed（饱和型，接近 S_sat）；
+   - `2`（REI）和 `4..7`（组合）不算单一口径。
+   照片写在 `cacheDir`，读完立即删除，不上传。
+3. 如果检测到明确声明，自动应用并标记完成，**不弹校准框**；界面只显示
+   “已自动识别：方案 A/B”。
+4. 如果两个入口都没有字段，才弹出数码相机校准：
+   - 用户用数码相机和手机对准同一均匀场景，数码相机使用评价/平均测光。
+   - 用户把数码相机的 ISO、光圈、快门填入 App（支持 `1/125`、`0.5`、`2s`、`f/8` 等写法）。
+   - App 用当前手机读数（`MeterReading.baseEv100`，未含任何校准的原始 EV）采样一次。
+   - `delta = EV_数码相机 − EV_手机`，`selectIsoScaleConvention(delta)` 选择：
+     `delta` 更接近 0 → SOS；更接近 0.485 → S_sat；余量存为残余校准。
+   - 保存后读数统一按 `baseEv100 + 口径修正 + 残余` 输出。
+5. 校准面板保留手动 A/B 切换；界面对普通用户只显示“方案 A / 方案 B”，
+   括注 `A = SOS，B = S_sat`。
+
+### 12.3 环境光传感器（机会式第二票）
+
+`AmbientLightReader` 用 `TYPE_LIGHT` 读取入射照度，并把它换算成入射 EV 与目标反射率下的
+预期反射 EV（灰卡 18% / 白纸 85%）：
+
+```text
+EV_incident = log2(lux / 2.5)
+EV_reflected = EV_incident + log2(20 · ρ / π)
+```
+
+它只作为校准界面的交叉参考：如果环境光推算的口径与数码相机不一致，界面提示换个均匀
+场景重测，不直接覆盖用户结果。
+
+ColorOS 的 fusion 层曾把 lux 压成 0，且 `registerListener` 会卡死；因此注册动作放在 daemon
+线程、调用方最多等 1.5 s，失败就静默返回“不可用”，不阻塞 UI 和测光路径。
+
+### 12.4 与 Android 16 固定 ISO 路径的关系
+
+`ReflectiveMeterVerifier` 走 `android.control.aePriorityMode = SENSOR_SENSITIVITY_PRIORITY`，
+在支持的机型上固定 ISO、验证 AE 合同并给出稳定读数；OPPO 的 HAL 只有 AE OFF，能力探测为
+null 时自动回退到兼容路径。两条路径共用同一套口径修正：
+
+```text
+显示 EV = baseEv100 + isoConvention.correctionStops + evCalibration
+```
+
+读数卡会标注“精确测光”（固定 ISO 验证）或“普通测光”（兼容路径），便于确认当前走的是哪条路径。
+
+### 12.5 误差与限制
+
+- 数码相机的测光区域/模式与手机不同；务必使用均匀场景，差值超过 1.5 档时界面警告。
+- 首次校准只保存在本机；换手机或换主摄后应重跑。
+- ALS 的角度响应和机型差异较大，只作参考，不参与最终保存值。
+- 校准修正的是端到端常数（ISO 口径 + 镜头 T 值 + 管线），不强行拆分归因。
+
+### 12.6 验证
+
+- `IsoScaleTest`：口径选择、残余量、lux→EV、反射率换算。
+- `ExposureInputTest`：数码相机输入解析。
+- `MainViewModelReadingGateTest` / `ReflectiveMeterVerifierTest`：既有读数与验证路径。
+- `./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest` 通过。

@@ -709,6 +709,441 @@ class ManualExposureProbeTest {
         writeReport(context)
     }
 
+    /**
+     * Quantum shot-noise radiometry probe (ISO-free, zero external calibration).
+     *
+     * Measures real photoelectrons per pixel N_e in two completely independent ways:
+     *   1. Single-frame Camera2 CaptureResult.SENSOR_NOISE_PROFILE (S = 1 / N_full).
+     *   2. Two-frame identical manual RAW temporal difference (Var(I2 - I1) / 2 = g * mu + V_read),
+     *      plus lag-1 spatial autocorrelation rho1 to detect hidden OEM RAW spatial denoising.
+     *
+     * Converts N_e directly into scene luminance and EV100 using only physical pixel area
+     * (SENSOR_INFO_PHYSICAL_SIZE / rawSize), lens aperture, exposure time, and universal silicon
+     * BSI green responsivity (kappa_Si ~ 2500 e-/(lux*s*um^2)). Android's ISO number does NOT
+     * appear anywhere in the equation.
+     */
+    @Test
+    fun shotNoiseAnchorProbe() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val cameraId = chooseCamera(manager)
+        val chars = manager.getCameraCharacteristics(cameraId)
+        val rawSizes = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            ?.getOutputSizes(ImageFormat.RAW_SENSOR)
+            ?.toList()
+            .orEmpty()
+        if (rawSizes.isEmpty()) {
+            log("shotNoiseAnchor: no RAW_SENSOR support")
+            writeReport(context)
+            return
+        }
+
+        val size = rawSizes.first()
+        val aperture = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)
+            ?.firstOrNull()?.toDouble() ?: 1.6
+        val physSize = chars.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+        val pixelArray = chars.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+        val activeArray = chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+        val cfa = chars.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT)
+            ?: CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_RGGB
+        val whiteLevel = (chars.get(CameraCharacteristics.SENSOR_INFO_WHITE_LEVEL) ?: 1023).toDouble()
+        val staticBlackPattern = chars.get(CameraCharacteristics.SENSOR_BLACK_LEVEL_PATTERN)
+        val staticBlacks = if (staticBlackPattern != null) {
+            doubleArrayOf(
+                staticBlackPattern.getOffsetForIndex(0, 0).toDouble(),
+                staticBlackPattern.getOffsetForIndex(1, 0).toDouble(),
+                staticBlackPattern.getOffsetForIndex(0, 1).toDouble(),
+                staticBlackPattern.getOffsetForIndex(1, 1).toDouble(),
+            )
+        } else {
+            DoubleArray(4) { 64.0 }
+        }
+        val sensitivityRange = chars.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+        val minIso = sensitivityRange?.lower?.coerceAtLeast(1) ?: 100
+        val maxAnalogIso = (chars.get(CameraCharacteristics.SENSOR_MAX_ANALOG_SENSITIVITY) ?: minIso)
+            .coerceAtLeast(minIso)
+        val exposureRange = chars.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+        val minExpNanos = exposureRange?.lower ?: 100_000L
+        val maxExpNanos = exposureRange?.upper ?: 1_000_000_000L
+
+        log("=== shot-noise anchor probe camera=$cameraId build=${Build.DISPLAY} ===")
+        log("aperture=f/$aperture rawSize=${size.width}x${size.height} cfa=$cfa whiteLevel=$whiteLevel")
+        log("physSizeMm=$physSize pixelArray=$pixelArray activeArray=$activeArray")
+        log("sensitivityRange=$sensitivityRange maxAnalogIso=$maxAnalogIso expRange=$exposureRange")
+        log("staticBlacks=${staticBlacks.joinToString(",") { "%.1f".format(it) }}")
+
+        if (physSize == null || physSize.width <= 0f || physSize.height <= 0f) {
+            log("shotNoiseAnchor: missing SENSOR_INFO_PHYSICAL_SIZE")
+            writeReport(context)
+            return
+        }
+        val activePhysW = if (pixelArray != null && activeArray != null && pixelArray.width > 0) {
+            physSize.width.toDouble() * activeArray.width().toDouble() / pixelArray.width.toDouble()
+        } else {
+            physSize.width.toDouble()
+        }
+        val activePhysH = if (pixelArray != null && activeArray != null && pixelArray.height > 0) {
+            physSize.height.toDouble() * activeArray.height().toDouble() / pixelArray.height.toDouble()
+        } else {
+            physSize.height.toDouble()
+        }
+        val pixelAreaUm2 = (activePhysW * activePhysH * 1_000_000.0) /
+            (size.width.toDouble() * size.height.toDouble())
+        log(
+            "effectivePhysMm=%.3fx%.3f effectivePixelArea=%.3f um^2 (pitch=%.2f um)".format(
+                activePhysW,
+                activePhysH,
+                pixelAreaUm2,
+                kotlin.math.sqrt(pixelAreaUm2),
+            ),
+        )
+
+        val (yuvWidth, yuvHeight) = pickYuvSize(manager, cameraId)
+        val thread = HandlerThread("GuangXiaShotNoise").apply { start() }
+        val handler = Handler(thread.looper)
+        val rawReader = ImageReader.newInstance(size.width, size.height, ImageFormat.RAW_SENSOR, 4)
+        val yuvReader = ImageReader.newInstance(yuvWidth, yuvHeight, ImageFormat.YUV_420_888, 3)
+        val patchCollector = RawPatchCollector(PATCH_SIZE)
+        rawReader.setOnImageAvailableListener({ r -> patchCollector.consume(r) }, handler)
+        yuvReader.setOnImageAvailableListener({ r -> r.acquireLatestImage()?.close() }, handler)
+
+        var device: CameraDevice? = null
+        var session: CameraCaptureSession? = null
+        try {
+            device = openCamera(manager, cameraId, handler)
+            session = createSession(device, listOf(rawReader.surface, yuvReader.surface), handler)
+            val controller = ProbeController(
+                session = session,
+                device = device,
+                handler = handler,
+                characteristics = chars,
+                targets = listOf(rawReader.surface, yuvReader.surface),
+                log = ::log,
+            )
+
+            // Test at base analog ISO and (if available) a higher analog ISO to verify ISO invariance.
+            val probeIsos = buildList {
+                add(minIso)
+                val secondIso = (minIso * 8).coerceAtMost(maxAnalogIso)
+                if (secondIso > minIso) add(secondIso)
+            }
+
+            for (iso in probeIsos) {
+                log("--- shot-noise run iso=$iso ---")
+                // 1. Dark pair at minimum exposure to measure read-noise floor V_read.
+                val darkApplied = controller.holdRaw(iso, minExpNanos, frames = 2)
+                val darkPair = patchCollector.capturePair(timeoutMillis = 3_000L)
+                val darkBlacks = darkApplied.dynamicBlackLevels ?: staticBlacks
+                val darkStats = darkPair?.let { (a, b) ->
+                    analysePatchPair(a, b, PATCH_SIZE, whiteLevel, darkBlacks, cfa)
+                }
+                val vRead = darkStats?.variance ?: 0.0
+                val vReadMad = darkStats?.varianceMad ?: 0.0
+                log(
+                    "dark t=%s ms: mu=%s DN V=%.3f V_mad=%.3f rho1=%s".format(
+                        fmtMs(darkApplied.exposureNanos),
+                        darkStats?.let { fmt(it.meanSignal) } ?: "n/a",
+                        vRead,
+                        vReadMad,
+                        darkStats?.let { "%.3f".format(it.lag1Corr) } ?: "n/a",
+                    ),
+                )
+
+                // 2. Auto-range to put RAW mean signal cleanly inside [5%, 35%] of full scale.
+                var expNanos = 30_000_000L.coerceIn(minExpNanos, maxExpNanos)
+                var rangedStats: PatchPairStats? = null
+                var rangedApplied = darkApplied
+                repeat(4) { attempt ->
+                    rangedApplied = controller.holdRaw(iso, expNanos, frames = 2)
+                    val pair = patchCollector.capturePair(timeoutMillis = max(4_000L, expNanos / 1_000_000L * 4 + 2_000L))
+                    val blacks = rangedApplied.dynamicBlackLevels ?: staticBlacks
+                    rangedStats = pair?.let { (a, b) ->
+                        analysePatchPair(a, b, PATCH_SIZE, whiteLevel, blacks, cfa)
+                    }
+                    val norm = rangedStats?.normalizedSignal ?: Double.NaN
+                    log(
+                        "auto-range #%d t=%s ms -> mu=%s DN norm=%s sat=%.3f".format(
+                            attempt + 1,
+                            fmtMs(rangedApplied.exposureNanos),
+                            rangedStats?.let { fmt(it.meanSignal) } ?: "n/a",
+                            if (norm.isFinite()) "%.4f".format(norm) else "n/a",
+                            rangedStats?.saturatedFraction ?: 0.0,
+                        ),
+                    )
+                    if (norm.isFinite() && norm in 0.05..0.38 && (rangedStats?.saturatedFraction ?: 1.0) < 0.01) {
+                        return@repeat
+                    }
+                    val targetNorm = 0.16
+                    val scale = when {
+                        !norm.isFinite() || norm <= 0.002 -> 8.0
+                        norm > 0.38 -> (targetNorm / norm).coerceIn(0.125, 0.5)
+                        else -> (targetNorm / norm).coerceIn(2.0, 12.0)
+                    }
+                    expNanos = (expNanos * scale).toLong()
+                        .coerceIn(minExpNanos, minOf(maxExpNanos, SHOT_NOISE_MAX_EXP_NANOS))
+                }
+
+                val s1 = rangedStats
+                val a1 = rangedApplied
+                if (s1 == null || !s1.meanSignal.isFinite() || s1.meanSignal <= 2.0) {
+                    log("iso=$iso: insufficient RAW signal for PTC (mu=${s1?.meanSignal})")
+                    continue
+                }
+
+                // 3. Second exposure at 2x (or 0.5x if near ceiling) for slope-based PTC gain g = dV/dmu.
+                val t2Target = if (a1.exposureNanos * 2 <= minOf(maxExpNanos, SHOT_NOISE_MAX_EXP_NANOS) && s1.normalizedSignal < 0.25) {
+                    a1.exposureNanos * 2
+                } else {
+                    (a1.exposureNanos / 2).coerceAtLeast(minExpNanos)
+                }
+                val a2 = controller.holdRaw(iso, t2Target, frames = 2)
+                val pair2 = patchCollector.capturePair(timeoutMillis = max(4_000L, t2Target / 1_000_000L * 4 + 2_000L))
+                val blacks2 = a2.dynamicBlackLevels ?: staticBlacks
+                val s2 = pair2?.let { (a, b) ->
+                    analysePatchPair(a, b, PATCH_SIZE, whiteLevel, blacks2, cfa)
+                }
+
+                log(
+                    "pt1 t=%s ms mu=%.2f DN norm=%.4f V=%.3f V_mad=%.3f rho1=%.3f dynBlack=%s".format(
+                        fmtMs(a1.exposureNanos),
+                        s1.meanSignal,
+                        s1.normalizedSignal,
+                        s1.variance,
+                        s1.varianceMad,
+                        s1.lag1Corr,
+                        a1.dynamicBlackLevels?.joinToString(",") { "%.1f".format(it) } ?: "null",
+                    ),
+                )
+                if (s2 != null) {
+                    log(
+                        "pt2 t=%s ms mu=%.2f DN norm=%.4f V=%.3f V_mad=%.3f rho1=%.3f".format(
+                            fmtMs(a2.exposureNanos),
+                            s2.meanSignal,
+                            s2.normalizedSignal,
+                            s2.variance,
+                            s2.varianceMad,
+                            s2.lag1Corr,
+                        ),
+                    )
+                }
+
+                // --- Channel A: Direct Camera2 SENSOR_NOISE_PROFILE ---
+                val np = a1.noiseProfile
+                if (np != null && np.size >= 4) {
+                    log(
+                        "SENSOR_NOISE_PROFILE = %s".format(
+                            np.joinToString(" | ") { "(S=%.3e, O=%.3e)".format(it.first, it.second) },
+                        ),
+                    )
+                    val (g1Idx, g2Idx) = greenChannelIndices(cfa)
+                    val sGreen = (np[g1Idx].first + np[g2Idx].first) * 0.5
+                    if (sGreen > 0.0 && sGreen.isFinite()) {
+                        val nFullHal = 1.0 / sGreen
+                        val neHal = s1.normalizedSignal / sGreen
+                        val ev100Hal = ev100FromElectrons(neHal, aperture, a1.exposureNanos / 1e9, pixelAreaUm2)
+                        val trueIsoHal = truePhysicalIsoSat(nFullHal, pixelAreaUm2)
+                        log(
+                            "[HAL NOISE_PROFILE] N_full=%.0f e-  g=%.5f DN/e-  N_e=%.1f e-  trueIsoSat=%.1f (reported=%d)".format(
+                                nFullHal,
+                                sGreen * s1.fullRange,
+                                neHal,
+                                trueIsoHal,
+                                a1.iso,
+                            ),
+                        )
+                        log(
+                            "[HAL NOISE_PROFILE] EV100=%.3f  EV@ISO400=%.3f".format(
+                                ev100Hal,
+                                ev100Hal + 2.0,
+                            ),
+                        )
+                    }
+                } else {
+                    log("SENSOR_NOISE_PROFILE = null")
+                }
+
+                // --- Channel B: Two-frame RAW temporal difference PTC ---
+                val gDarkSub = (s1.variance - vRead) / s1.meanSignal
+                val gMadDarkSub = (s1.varianceMad - vReadMad) / s1.meanSignal
+                val gSlope = if (s2 != null && kotlin.math.abs(s2.meanSignal - s1.meanSignal) > 5.0) {
+                    (s2.variance - s1.variance) / (s2.meanSignal - s1.meanSignal)
+                } else {
+                    Double.NaN
+                }
+                val gSlopeMad = if (s2 != null && kotlin.math.abs(s2.meanSignal - s1.meanSignal) > 5.0) {
+                    (s2.varianceMad - s1.varianceMad) / (s2.meanSignal - s1.meanSignal)
+                } else {
+                    Double.NaN
+                }
+
+                fun reportPtc(label: String, g: Double) {
+                    if (!g.isFinite() || g <= 0.0) {
+                        log("[$label] invalid gain g=$g")
+                        return
+                    }
+                    val nFull = s1.fullRange / g
+                    val ne = s1.meanSignal / g
+                    val ev100 = ev100FromElectrons(ne, aperture, a1.exposureNanos / 1e9, pixelAreaUm2)
+                    val trueIso = truePhysicalIsoSat(nFull, pixelAreaUm2)
+                    log(
+                        "[$label] g=%.5f DN/e-  N_full=%.0f e-  N_e=%.1f e-  trueIsoSat=%.1f  EV100=%.3f  EV@ISO400=%.3f".format(
+                            g,
+                            nFull,
+                            ne,
+                            trueIso,
+                            ev100,
+                            ev100 + 2.0,
+                        ),
+                    )
+                }
+
+                reportPtc("PTC dark-sub var", gDarkSub)
+                reportPtc("PTC dark-sub MAD", gMadDarkSub)
+                reportPtc("PTC 2-pt slope  ", gSlope)
+                reportPtc("PTC 2-pt MAD    ", gSlopeMad)
+
+                // --- Reference C: Old D1 Saturation Anchor (using nominal reported ISO) ---
+                val tSatNominal = (a1.exposureNanos / 1e9) / s1.normalizedSignal
+                val evD1 = log2(SAT_EV_CONSTANT * aperture * aperture / (a1.iso * tSatNominal))
+                log("[OLD D1 nominal ISO=%d] EV100=%.3f  EV@ISO400=%.3f".format(a1.iso, evD1, evD1 + 2.0))
+            }
+
+            // --- Reference D: System AE triangle in the same session ---
+            val evAe = readAeEv(controller, aperture)
+            if (evAe != null) {
+                log("[SYSTEM AE] EV100=%.3f  EV@ISO400=%.3f".format(evAe, evAe + 2.0))
+            } else {
+                log("[SYSTEM AE] n/a")
+            }
+        } catch (t: Throwable) {
+            log("shotNoiseAnchor=FAILED ${t.javaClass.simpleName}: ${t.message}")
+        } finally {
+            runCatching { session?.close() }
+            runCatching { device?.close() }
+            runCatching { rawReader.close() }
+            runCatching { yuvReader.close() }
+            thread.quitSafely()
+        }
+
+        writeReport(context)
+    }
+
+    private fun greenChannelIndices(cfa: Int): Pair<Int, Int> = when (cfa) {
+        CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_GRBG,
+        CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_GBRG,
+        -> 0 to 3
+        else -> 1 to 2 // RGGB, BGGR
+    }
+
+    private fun ev100FromElectrons(
+        electronsPerPixel: Double,
+        aperture: Double,
+        exposureSeconds: Double,
+        pixelAreaUm2: Double,
+    ): Double = log2(
+        8.0 * aperture * aperture * electronsPerPixel /
+            (SHOT_NOISE_LENS_Q * SHOT_NOISE_SILICON_KAPPA * pixelAreaUm2 * exposureSeconds),
+    )
+
+    private fun truePhysicalIsoSat(nFullElectrons: Double, pixelAreaUm2: Double): Double {
+        val hSatLuxSec = nFullElectrons / (SHOT_NOISE_SILICON_KAPPA * pixelAreaUm2)
+        return 78.0 / hSatLuxSec
+    }
+
+    private data class PatchPairStats(
+        val meanSignal: Double,
+        val normalizedSignal: Double,
+        val fullRange: Double,
+        val variance: Double,
+        val varianceMad: Double,
+        val lag1Corr: Double,
+        val saturatedFraction: Double,
+    )
+
+    private fun analysePatchPair(
+        patchA: IntArray,
+        patchB: IntArray,
+        patchSize: Int,
+        whiteLevel: Double,
+        blacks: DoubleArray,
+        cfa: Int,
+    ): PatchPairStats {
+        val (g1Idx, g2Idx) = greenChannelIndices(cfa)
+        val g1x = g1Idx % 2
+        val g1y = g1Idx / 2
+        val g2x = g2Idx % 2
+        val g2y = g2Idx / 2
+        val quads = patchSize / 2
+        val satThresh = whiteLevel * 0.98
+
+        fun statsForSubChannel(dx: Int, dy: Int, black: Double): Triple<Double, Triple<Double, Double, Double>, Double> {
+            val n = quads * quads
+            val diffs = DoubleArray(n)
+            var sumSig = 0.0
+            var sumDiff = 0.0
+            var sat = 0
+            var k = 0
+            for (qy in 0 until quads) {
+                val rowBase = (qy * 2 + dy) * patchSize
+                for (qx in 0 until quads) {
+                    val idx = rowBase + (qx * 2 + dx)
+                    val a = patchA[idx].toDouble()
+                    val b = patchB[idx].toDouble()
+                    sumSig += (a + b) * 0.5 - black
+                    val d = b - a
+                    diffs[k++] = d
+                    sumDiff += d
+                    if (a >= satThresh || b >= satThresh) sat++
+                }
+            }
+            val meanSig = sumSig / n
+            val meanDiff = sumDiff / n
+            var sumSq = 0.0
+            for (i in 0 until n) {
+                val z = diffs[i] - meanDiff
+                sumSq += z * z
+            }
+            val variance = sumSq / (2.0 * (n - 1).coerceAtLeast(1))
+
+            // Robust MAD-based variance (immune to single-pixel motion/hot-pixel outliers).
+            val absDevs = DoubleArray(n) { kotlin.math.abs(diffs[it] - meanDiff) }
+            absDevs.sort()
+            val mad = absDevs[n / 2]
+            val sigmaMad = (mad / 0.67448975) / kotlin.math.sqrt(2.0)
+            val varianceMad = sigmaMad * sigmaMad
+
+            // Lag-1 horizontal autocorrelation on same green sub-channel (detects spatial RAW denoising).
+            var cov = 0.0
+            var den = 0.0
+            for (qy in 0 until quads) {
+                val base = qy * quads
+                for (qx in 0 until quads - 1) {
+                    val z0 = diffs[base + qx] - meanDiff
+                    val z1 = diffs[base + qx + 1] - meanDiff
+                    cov += z0 * z1
+                    den += z0 * z0
+                }
+            }
+            val rho1 = if (den > 1e-9) cov / den else 0.0
+            return Triple(meanSig, Triple(variance, varianceMad, rho1), sat.toDouble() / n)
+        }
+
+        val (mu1, v1, sat1) = statsForSubChannel(g1x, g1y, blacks[g1Idx])
+        val (mu2, v2, sat2) = statsForSubChannel(g2x, g2y, blacks[g2Idx])
+        val meanGreenBlack = (blacks[g1Idx] + blacks[g2Idx]) * 0.5
+        val fullRange = (whiteLevel - meanGreenBlack).coerceAtLeast(1.0)
+        val meanSignal = (mu1 + mu2) * 0.5
+        return PatchPairStats(
+            meanSignal = meanSignal,
+            normalizedSignal = meanSignal / fullRange,
+            fullRange = fullRange,
+            variance = (v1.first + v2.first) * 0.5,
+            varianceMad = (v1.second + v2.second) * 0.5,
+            lag1Corr = (v1.third + v2.third) * 0.5,
+            saturatedFraction = (sat1 + sat2) * 0.5,
+        )
+    }
+
     /** Switches to ordinary auto exposure and reports the EV the current app would compute. */
     private fun readAeEv(controller: ProbeController, aperture: Double): Double? {
         val latest = java.util.concurrent.atomic.AtomicReference<Double>()
@@ -972,6 +1407,56 @@ class ManualExposureProbeTest {
             return applied
         }
 
+        /** Manual operating point with noise reduction and hot-pixel processing turned OFF for PTC. */
+        fun holdRaw(iso: Int, exposureNanos: Long, frames: Int): Applied {
+            val clamped = exposureRange?.let { exposureNanos.coerceIn(it.lower, it.upper) } ?: exposureNanos
+            val frameDuration = max(clamped, MIN_FRAME_DURATION_NANOS)
+
+            val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                targets.forEach { addTarget(it) }
+                set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
+                set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF)
+                set(CaptureRequest.SENSOR_SENSITIVITY, iso)
+                set(CaptureRequest.SENSOR_EXPOSURE_TIME, clamped)
+                set(CaptureRequest.SENSOR_FRAME_DURATION, frameDuration)
+                set(CaptureRequest.CONTROL_CAPTURE_INTENT, CameraMetadata.CONTROL_CAPTURE_INTENT_PREVIEW)
+                set(CaptureRequest.NOISE_REDUCTION_MODE, CameraMetadata.NOISE_REDUCTION_MODE_OFF)
+                set(CaptureRequest.HOT_PIXEL_MODE, CameraMetadata.HOT_PIXEL_MODE_OFF)
+                set(CaptureRequest.EDGE_MODE, CameraMetadata.EDGE_MODE_OFF)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                    characteristics.get(CameraCharacteristics.CONTROL_POST_RAW_SENSITIVITY_BOOST_RANGE)?.contains(100) == true
+                ) {
+                    set(CaptureRequest.CONTROL_POST_RAW_SENSITIVITY_BOOST, 100)
+                }
+                if (characteristics.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE) == true) {
+                    set(CaptureRequest.CONTROL_AWB_LOCK, true)
+                }
+            }
+
+            val applied = Applied()
+            val wanted = frames + 1
+            val latch = CountDownLatch(wanted)
+            val callback = object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureCompleted(
+                    s: CameraCaptureSession,
+                    request: CaptureRequest,
+                    result: TotalCaptureResult,
+                ) {
+                    applied.record(result)
+                    if (applied.attempts <= wanted) latch.countDown()
+                }
+            }
+            runCatching { session.setRepeatingRequest(builder.build(), callback, handler) }
+                .onFailure { log("      WARNING holdRaw setRepeatingRequest failed: ${it.message}") }
+
+            val timeout = max(MIN_TIMEOUT_MILLIS, clamped / 1_000_000L * wanted + 4_000L)
+            if (!latch.await(timeout, TimeUnit.MILLISECONDS)) {
+                log("      WARNING holdRaw timed out after ${timeout}ms (t=${fmtMs(clamped)})")
+            }
+            Thread.sleep(SETTLE_MILLIS)
+            return applied
+        }
+
         /** Hands the session back to ordinary auto exposure and streams results to [onResult]. */
         fun holdAe(onResult: (TotalCaptureResult) -> Unit) {
             val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
@@ -999,6 +1484,8 @@ class ManualExposureProbeTest {
         var frameDurationNanos: Long = -1
         var aeMode: Int? = null
         var postRawBoost: Int? = null
+        var dynamicBlackLevels: DoubleArray? = null
+        var noiseProfile: Array<android.util.Pair<Double, Double>>? = null
         var attempts: Int = 0
             private set
 
@@ -1015,6 +1502,19 @@ class ManualExposureProbeTest {
             aeMode = result.get(CaptureResult.CONTROL_AE_MODE)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 postRawBoost = result.get(CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST)
+                result.get(CaptureResult.SENSOR_DYNAMIC_BLACK_LEVEL)?.let { bl ->
+                    if (bl.size >= 4) {
+                        dynamicBlackLevels = doubleArrayOf(
+                            bl[0].toDouble(),
+                            bl[1].toDouble(),
+                            bl[2].toDouble(),
+                            bl[3].toDouble(),
+                        )
+                    }
+                }
+            }
+            result.get(CaptureResult.SENSOR_NOISE_PROFILE)?.let { np ->
+                noiseProfile = np
             }
             if (trace.size < 6) {
                 trace += "#$attempts t=${fmtMs(exposure)} iso=$sensitivity fd=${fmtMs(frame)}"
@@ -1022,6 +1522,81 @@ class ManualExposureProbeTest {
         }
 
         fun frameTrace(): String = if (trace.isEmpty()) "(none)" else trace.joinToString(" | ")
+    }
+
+    /** Captures two consecutive RAW_SENSOR center patches (aligned to 2x2 Bayer boundaries). */
+    private class RawPatchCollector(private val patchSize: Int) {
+        private val lock = Any()
+        private var armed = false
+        private var skipFirst = true
+        private var firstPatch: IntArray? = null
+        private var secondPatch: IntArray? = null
+        private var latch: CountDownLatch? = null
+
+        fun capturePair(timeoutMillis: Long): Pair<IntArray, IntArray>? {
+            val l = CountDownLatch(1)
+            synchronized(lock) {
+                firstPatch = null
+                secondPatch = null
+                skipFirst = true
+                latch = l
+                armed = true
+            }
+            val ok = l.await(timeoutMillis, TimeUnit.MILLISECONDS)
+            synchronized(lock) {
+                armed = false
+                val a = firstPatch
+                val b = secondPatch
+                return if (ok && a != null && b != null) a to b else null
+            }
+        }
+
+        fun consume(reader: ImageReader) {
+            val image = reader.acquireLatestImage() ?: return
+            try {
+                val shouldCopy = synchronized(lock) {
+                    if (!armed) {
+                        false
+                    } else if (skipFirst) {
+                        skipFirst = false
+                        false
+                    } else {
+                        true
+                    }
+                }
+                if (!shouldCopy) return
+
+                val plane = image.planes[0]
+                val buffer = plane.buffer
+                val stride = plane.rowStride
+                val bpp = plane.pixelStride.coerceAtLeast(2)
+                val startRow = ((image.height - patchSize) / 2).coerceAtLeast(0) and 1.inv()
+                val startCol = ((image.width - patchSize) / 2).coerceAtLeast(0) and 1.inv()
+                val patch = IntArray(patchSize * patchSize)
+                var k = 0
+                for (r in 0 until patchSize) {
+                    val rowStart = (startRow + r) * stride
+                    for (c in 0 until patchSize) {
+                        val idx = rowStart + (startCol + c) * bpp
+                        val lo = buffer.get(idx).toInt() and 0xFF
+                        val hi = buffer.get(idx + 1).toInt() and 0xFF
+                        patch[k++] = lo or (hi shl 8)
+                    }
+                }
+                synchronized(lock) {
+                    if (!armed) return
+                    if (firstPatch == null) {
+                        firstPatch = patch
+                    } else if (secondPatch == null) {
+                        secondPatch = patch
+                        armed = false
+                        latch?.countDown()
+                    }
+                }
+            } finally {
+                image.close()
+            }
+        }
     }
 
     /** Rolling luma statistics collected from the YUV analysis stream. */
@@ -1238,6 +1813,14 @@ class ManualExposureProbeTest {
 
         /** S_sat / S_sos for an 18% mid-gray placement; the two ISO conventions differ by this. */
         const val SAT_TO_SOS_RATIO = 1.40
+
+        // --- shot-noise anchor (ISO-free quantum radiometry) ------------------------------
+        const val PATCH_SIZE = 256
+        const val SHOT_NOISE_MAX_EXP_NANOS = 1_500_000_000L
+        /** ISO 2720 focal-plane optical factor q = (pi/4) * T * v * cos^4(theta). */
+        const val SHOT_NOISE_LENS_Q = 0.65
+        /** Universal modern BSI CMOS green-channel responsivity in e- / (lux * s * um^2). */
+        const val SHOT_NOISE_SILICON_KAPPA = 2500.0
 
         val SAT_STEPS_NANOS = longArrayOf(
             100_000L,

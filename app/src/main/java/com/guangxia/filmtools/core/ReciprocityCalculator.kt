@@ -3,6 +3,7 @@ package com.guangxia.filmtools.core
 import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.pow
+import kotlin.math.abs
 
 enum class FilmCategory(val label: String) {
     BLACK_AND_WHITE("黑白负片"),
@@ -448,7 +449,13 @@ object ReciprocityCalculator {
     }
 
     private fun calculatePowerLaw(profile: FilmReciprocityProfile, curve: ReciprocityCurve.PowerLaw, time: Double): ReciprocityResult {
-        val corrected = if (time <= curve.onsetSeconds) time else time.pow(curve.exponent)
+        // Keep the curve continuous at an arbitrary onset. Using time^P directly
+        // jumps at onsets other than one second and can even shorten the exposure.
+        val corrected = if (time <= curve.onsetSeconds) {
+            time
+        } else {
+            curve.onsetSeconds * (time / curve.onsetSeconds).pow(curve.exponent)
+        }
         return ReciprocityResult(
             meteredSeconds = time,
             correctedSeconds = corrected,
@@ -470,6 +477,13 @@ object ReciprocityCalculator {
         }
         if (time < curve.onsetSeconds || time < first.meteredSeconds) {
             return ReciprocityResult(time, time, null, first.filter, profile.source, profile.colorNote)
+        }
+        points.firstOrNull { abs(it.meteredSeconds - time) <= maxOf(1e-9, time * 1e-9) }?.let { point ->
+            val stops = point.exposureStops ?: log2(point.correctedSeconds / time).takeIf { it > 0.005 }
+            return ReciprocityResult(time, point.correctedSeconds, stops, point.filter, profile.source, profile.colorNote)
+        }
+        if (points.size == 1) {
+            return ReciprocityResult(time, null, null, first.filter, profile.source, "缺少可用于插值的数据点。${profile.colorNote?.let { " $it" } ?: ""}")
         }
         val upperIndex = points.indexOfFirst { it.meteredSeconds >= time }.coerceAtLeast(1)
         val lower = points[upperIndex - 1]

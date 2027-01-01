@@ -1,0 +1,24 @@
+光匣 (GuangXia)
+Copyright 2026 nina-CP200
+
+This product is licensed under the Apache License, Version 2.0.
+Source repository: https://github.com/nina-CP200/guangxia
+
+------------------------------------------------------------------------
+Third-Party Open Source Notices
+------------------------------------------------------------------------
+
+This application includes the following open-source components:
+
+- Kotlin Standard Library & kotlinx.coroutines
+  Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
+  Licensed under the Apache License, Version 2.0
+
+- AndroidX Libraries (Core, Activity, Lifecycle, Navigation, CameraX,
+  ExifInterface, Room, DataStore, SplashScreen) & Jetpack Compose / Material3
+  Copyright The Android Open Source Project
+  Licensed under the Apache License, Version 2.0
+
+- Android Core Library Desugaring (desugar_jdk_libs)
+  Copyright The Android Open Source Project
+  Licensed under the GNU General Public License v2.0 with Classpath Exception

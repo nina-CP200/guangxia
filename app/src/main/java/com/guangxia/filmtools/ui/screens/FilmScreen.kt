@@ -54,10 +54,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.guangxia.filmtools.BuildConfig
 import com.guangxia.filmtools.data.CameraEntity
 import com.guangxia.filmtools.data.CameraWithRolls
 import com.guangxia.filmtools.data.FilmRollEntity
 import com.guangxia.filmtools.ui.MainViewModel
+import com.guangxia.filmtools.ui.components.AboutLicenseSheet
 import com.guangxia.filmtools.ui.components.GuangXiaDialog
 import com.guangxia.filmtools.ui.components.LeicaTextAction
 import com.guangxia.filmtools.ui.components.leicaFieldColors
@@ -85,6 +87,7 @@ fun FilmScreen(cameras: List<CameraWithRolls>, viewModel: MainViewModel) {
     var editingFilm by remember { mutableStateOf<FilmRollEntity?>(null) }
     var unloadingFilm by remember { mutableStateOf<FilmRollEntity?>(null) }
     var expandedCameraId by rememberSaveable { mutableLongStateOf(-1L) }
+    var showAbout by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -123,11 +126,21 @@ fun FilmScreen(cameras: List<CameraWithRolls>, viewModel: MainViewModel) {
                         )
                     }
                 }
-                LeicaTextAction(
-                    text = "+ 添加相机",
-                    color = LeicaRed,
-                    onClick = { showNewCamera = true },
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    LeicaTextAction(
+                        text = "关于",
+                        color = Muted,
+                        onClick = { showAbout = true },
+                    )
+                    LeicaTextAction(
+                        text = "+ 添加相机",
+                        color = LeicaRed,
+                        onClick = { showNewCamera = true },
+                    )
+                }
             }
 
             HorizontalDivider(thickness = 0.5.dp, color = PanelSoft)
@@ -183,6 +196,24 @@ fun FilmScreen(cameras: List<CameraWithRolls>, viewModel: MainViewModel) {
                             color = PanelSoft,
                             modifier = Modifier.padding(horizontal = 20.dp),
                         )
+                    }
+                    item(key = "license-footer") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) { showAbout = true }
+                                .padding(vertical = 22.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "光匣 v${BuildConfig.VERSION_NAME} · Apache-2.0 开源许可",
+                                color = MutedDim,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            )
+                        }
                     }
                 }
             }
@@ -244,6 +275,9 @@ fun FilmScreen(cameras: List<CameraWithRolls>, viewModel: MainViewModel) {
             viewModel.unloadFilm(film, epochDay)
             unloadingFilm = null
         }
+    }
+    if (showAbout) {
+        AboutLicenseSheet(onDismiss = { showAbout = false })
     }
 }
 

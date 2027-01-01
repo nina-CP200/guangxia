@@ -94,6 +94,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.guangxia.filmtools.BuildConfig
 import com.guangxia.filmtools.camera.CameraMeterController
 import com.guangxia.filmtools.camera.FastRawCameraController
 import com.guangxia.filmtools.camera.MeterLogStore
@@ -109,6 +110,7 @@ import com.guangxia.filmtools.core.MeteringMode
 import com.guangxia.filmtools.core.ReadingStatus
 import com.guangxia.filmtools.data.AppSettings
 import com.guangxia.filmtools.ui.MainViewModel
+import com.guangxia.filmtools.ui.components.AboutLicenseSheet
 import com.guangxia.filmtools.ui.components.DigitalCameraCalibrationDialog
 import com.guangxia.filmtools.ui.components.KnurlSide
 import com.guangxia.filmtools.ui.components.LeicaTextAction
@@ -170,6 +172,7 @@ fun MeterScreen(
     var isoSheetUnlocked by remember { mutableStateOf(false) }
     var showCalibrationSheet by rememberSaveable { mutableStateOf(false) }
     var showDigitalCalibration by rememberSaveable { mutableStateOf(false) }
+    var showAboutSheet by rememberSaveable { mutableStateOf(false) }
     var calibration by remember(settings.evCalibration) { mutableDoubleStateOf(settings.evCalibration) }
 
     val validReading = reading?.takeIf {
@@ -714,11 +717,25 @@ fun MeterScreen(
                     }
                 }
 
-                Text(
-                    text = "校准值与最近 200 次测光日志仅保存在本机。",
-                    color = MutedDim,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "校准与日志仅保存在本机",
+                        color = MutedDim,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    LeicaTextAction(
+                        text = "v${BuildConfig.VERSION_NAME} · Apache-2.0",
+                        color = Muted,
+                        onClick = {
+                            showCalibrationSheet = false
+                            showAboutSheet = true
+                        },
+                    )
+                }
             }
         }
     }
@@ -742,6 +759,9 @@ fun MeterScreen(
                 showDigitalCalibration = false
             },
         )
+    }
+    if (showAboutSheet) {
+        AboutLicenseSheet(onDismiss = { showAboutSheet = false })
     }
 }
 

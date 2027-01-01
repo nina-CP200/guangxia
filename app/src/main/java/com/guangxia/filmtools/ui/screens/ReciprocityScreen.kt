@@ -1,69 +1,83 @@
 package com.guangxia.filmtools.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.guangxia.filmtools.core.FilmCategory
+import androidx.compose.ui.unit.sp
 import com.guangxia.filmtools.core.FilmReciprocityProfile
 import com.guangxia.filmtools.core.ReciprocityCalculator
-import com.guangxia.filmtools.core.ReciprocityResult
 import com.guangxia.filmtools.core.ReciprocitySource
-import com.guangxia.filmtools.ui.components.InstrumentPanel
-import com.guangxia.filmtools.ui.components.ScreenHeader
+import com.guangxia.filmtools.ui.components.GuangXiaDialog
+import com.guangxia.filmtools.ui.components.KnurlSide
+import com.guangxia.filmtools.ui.components.LeicaTextAction
+import com.guangxia.filmtools.ui.components.MechanicalDrumWheel
 import com.guangxia.filmtools.ui.components.SegmentSwitch
+import com.guangxia.filmtools.ui.components.leicaFieldColors
+import com.guangxia.filmtools.ui.theme.Carbon
 import com.guangxia.filmtools.ui.theme.ControlShape
 import com.guangxia.filmtools.ui.theme.Danger
-import com.guangxia.filmtools.ui.theme.LocalToolAccent
+import com.guangxia.filmtools.ui.theme.InstrumentShape
+import com.guangxia.filmtools.ui.theme.LeicaRed
 import com.guangxia.filmtools.ui.theme.Muted
-import com.guangxia.filmtools.ui.theme.PanelRaised
+import com.guangxia.filmtools.ui.theme.MutedDim
+import com.guangxia.filmtools.ui.theme.Panel
 import com.guangxia.filmtools.ui.theme.PanelSoft
+import com.guangxia.filmtools.ui.theme.Paper
 import java.util.Locale
+import kotlin.math.abs
+
+private val standardMeteredSeconds = listOf(1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0, 90.0, 120.0, 180.0, 240.0, 300.0)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReciprocityScreen() {
-    val accent = LocalToolAccent.current
     val profiles = ReciprocityCalculator.profiles
     var selectedId by rememberSaveable { mutableStateOf("kodak-portra-400") }
     var meteredTime by rememberSaveable { mutableStateOf("10") }
+    var wheelIndex by rememberSaveable { mutableIntStateOf(6) } // 10s
     var customEnabled by rememberSaveable { mutableStateOf(false) }
     var customName by rememberSaveable { mutableStateOf("我的胶卷") }
     var customExponent by rememberSaveable { mutableStateOf("1.31") }
     var customOnset by rememberSaveable { mutableStateOf("1") }
-    var menuExpanded by remember { mutableStateOf(false) }
+    var showFilmSheet by rememberSaveable { mutableStateOf(false) }
+    var showTimeDialog by rememberSaveable { mutableStateOf(false) }
 
     val selectedProfile = profiles.firstOrNull { it.id == selectedId } ?: profiles.first()
     val customProfile = remember(customName, customExponent, customOnset) {
@@ -82,255 +96,379 @@ fun ReciprocityScreen() {
         runCatching { ReciprocityCalculator.calculate(activeProfile, inputSeconds) }.getOrNull()
     } else null
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    val wheelLabels = remember { standardMeteredSeconds.map { "${it.toInt()} s" } }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Carbon)
+            .statusBarsPadding(),
     ) {
-        item { ScreenHeader("倒易律", "长曝光补偿与色彩提示") }
-        item {
-            Column(
-                Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SegmentSwitch(
-                    options = listOf(false to "资料库", true to "自定义"),
-                    selected = customEnabled,
-                    onSelect = { customEnabled = it },
-                )
-                if (customEnabled) {
-                    CustomProfilePanel(
-                        name = customName,
-                        onNameChange = { customName = it.take(24) },
-                        exponent = customExponent,
-                        onExponentChange = { customExponent = cleanDecimal(it) },
-                        onset = customOnset,
-                        onOnsetChange = { customOnset = cleanDecimal(it) },
+        // 1. Quiet Top Bar: Film Picker + Library/Custom Switch
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!customEnabled) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 40.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                        ) { showFilmSheet = true },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "${selectedProfile.manufacturer} · ${selectedProfile.name}",
+                        color = Paper,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
-                } else {
-                    ExposedDropdownMenuBox(
-                        expanded = menuExpanded,
-                        onExpandedChange = { menuExpanded = !menuExpanded },
-                    ) {
-                        FilmSelector(
-                            profile = selectedProfile,
-                            expanded = menuExpanded,
-                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                        )
-                        ExposedDropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                        ) {
-                            Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
-                                profiles.groupBy { it.category }.forEach { (category, categoryProfiles) ->
-                                    Text(
-                                        category.label,
-                                        color = Muted,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    )
-                                    categoryProfiles.forEach { profile ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Column {
-                                                    Text(profile.name)
-                                                    Text(profile.manufacturer, color = Muted, style = MaterialTheme.typography.labelLarge)
-                                                }
-                                            },
-                                            onClick = {
-                                                selectedId = profile.id
-                                                menuExpanded = false
-                                            },
-                                            trailingIcon = { SourceBadge(profile.source) },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    Text("▾", color = Muted, style = MaterialTheme.typography.labelLarge)
                 }
-                InstrumentPanel {
-                    Text("测光时间", style = MaterialTheme.typography.titleMedium)
+            } else {
+                Text(
+                    text = "自定义倒易律",
+                    color = Paper,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            SegmentSwitch(
+                options = listOf(false to "资料库", true to "自定义"),
+                selected = customEnabled,
+                onSelect = { customEnabled = it },
+            )
+        }
+
+        HorizontalDivider(thickness = 0.5.dp, color = PanelSoft)
+
+        // Optional inline custom parameters (clean hairline inputs)
+        if (customEnabled) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = customName,
+                    onValueChange = { customName = it.take(24) },
+                    label = { Text("胶卷名称") },
+                    singleLine = true,
+                    shape = ControlShape,
+                    colors = leicaFieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     OutlinedTextField(
-                        value = meteredTime,
-                        onValueChange = { meteredTime = cleanDecimal(it) },
-                        label = { Text("原始曝光时间") },
-                        suffix = { Text("秒") },
-                        supportingText = { Text(if (inputSeconds == null) "请输入大于 0 的秒数" else "以测光表读数为准，不含滤镜补偿") },
-                        isError = meteredTime.isNotEmpty() && inputSeconds == null,
+                        value = customExponent,
+                        onValueChange = { customExponent = cleanDecimal(it) },
+                        label = { Text("P 参数") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         shape = ControlShape,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = accent,
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = PanelRaised,
-                            unfocusedContainerColor = PanelRaised,
-                        ),
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        colors = leicaFieldColors(),
+                        modifier = Modifier.weight(1f),
                     )
+                    OutlinedTextField(
+                        value = customOnset,
+                        onValueChange = { customOnset = cleanDecimal(it) },
+                        label = { Text("起始秒数") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        shape = ControlShape,
+                        colors = leicaFieldColors(),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            HorizontalDivider(thickness = 0.5.dp, color = PanelSoft)
+        }
+
+        // 2. Monumental Corrected Exposure Readout Floating in Calm Space
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            val source = result?.source ?: activeProfile?.source ?: ReciprocitySource.REFERENCE_ONLY
+            Text(
+                text = "建议实际曝光 · ${source.label}",
+                color = Muted,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+            )
+            Spacer(Modifier.height(14.dp))
+
+            when {
+                customError != null -> Text(
+                    text = customError,
+                    color = Danger,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                )
+                result == null -> Text(
+                    text = "--",
+                    color = MutedDim,
+                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 62.sp),
+                )
+                result.correctedSeconds == null -> {
+                    Text(
+                        text = "暂无自动修正",
+                        color = Paper,
+                        style = MaterialTheme.typography.headlineLarge,
+                    )
+                    result.warning?.let {
+                        Text(
+                            text = it,
+                            color = Danger,
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                }
+                else -> {
+                    Text(
+                        text = formatDuration(result.correctedSeconds),
+                        color = Paper,
+                        style = MaterialTheme.typography.displayLarge.copy(
+                            fontSize = 62.sp,
+                            lineHeight = 66.sp,
+                            fontWeight = FontWeight.Light,
+                        ),
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(12.dp))
                     Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        listOf("1", "4", "8", "15", "30", "60", "120").forEach { value ->
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (meteredTime == value) PanelSoft else PanelRaised,
-                                modifier = Modifier.clickable { meteredTime = value },
-                            ) {
-                                Text("$value s", modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), color = if (meteredTime == value) accent else Muted)
-                            }
+                        Text(
+                            text = "测光 ${formatDuration(result.meteredSeconds)}",
+                            color = Muted,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        )
+                        result.exposureStops?.let { stops ->
+                            Text("·", color = MutedDim)
+                            Text(
+                                text = "+${formatStops(stops)} EV",
+                                color = LeicaRed,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                        result.filter?.takeIf { it != "不建议" }?.let { filter ->
+                            Text("·", color = MutedDim)
+                            Text(
+                                text = filter,
+                                color = Paper,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    result.warning?.let {
+                        Text(
+                            text = it,
+                            color = if (it.contains("超出") || it.contains("暂无")) Danger else Muted,
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                }
+            }
+
+            activeProfile?.let { profile ->
+                Text(
+                    text = profile.sourceNote,
+                    color = MutedDim,
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 14.dp),
+                )
+            }
+        }
+
+        // 3. Unified Spinning Mechanical Drum Wheel for Metered Seconds + Direct Entry
+        HorizontalDivider(thickness = 0.5.dp, color = PanelSoft)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("测光表原始秒数", color = Muted, style = MaterialTheme.typography.labelSmall)
+            LeicaTextAction(
+                text = "手动输入 (${meteredTime.ifBlank { "--" }} s)",
+                color = Paper,
+                onClick = { showTimeDialog = true },
+            )
+        }
+        MechanicalDrumWheel(
+            label = "原始曝光",
+            roleTag = "转动选择",
+            isManual = true,
+            values = wheelLabels,
+            selectedIndex = wheelIndex,
+            onIndexChange = { idx ->
+                wheelIndex = idx
+                meteredTime = standardMeteredSeconds[idx].toInt().toString()
+            },
+            knurlSide = KnurlSide.LEFT,
+            rowHeight = 42.dp,
+            surfaceColor = Carbon,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+        )
+    }
+
+    // Film Database Bottom Sheet
+    if (showFilmSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showFilmSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Panel,
+            shape = InstrumentShape,
+            dragHandle = null,
+        ) {
+            val grouped = remember(profiles) { profiles.groupBy { it.category } }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .navigationBarsPadding()
+                    .padding(top = 18.dp, bottom = 12.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("选择胶卷", color = Paper, style = MaterialTheme.typography.titleMedium)
+                    LeicaTextAction(text = "关闭", color = Muted, onClick = { showFilmSheet = false })
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = PanelSoft, modifier = Modifier.padding(top = 10.dp))
+                LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                    grouped.forEach { (category, categoryProfiles) ->
+                        item(key = "cat-${category.name}") {
+                            Text(
+                                text = category.label,
+                                color = MutedDim,
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
+                            )
+                        }
+                        items(categoryProfiles, key = { it.id }) { profile ->
+                            FilmOptionRow(
+                                profile = profile,
+                                selected = profile.id == selectedId,
+                                onClick = {
+                                    selectedId = profile.id
+                                    showFilmSheet = false
+                                },
+                            )
                         }
                     }
                 }
-                ResultPanel(result, activeProfile, customError)
             }
         }
     }
-}
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FilmSelector(profile: FilmReciprocityProfile, expanded: Boolean, modifier: Modifier = Modifier) {
-    val accent = LocalToolAccent.current
-    OutlinedTextField(
-        value = "${profile.manufacturer} · ${profile.name}",
-        onValueChange = {},
-        readOnly = true,
-        label = { Text("胶卷") },
-        supportingText = { Text(profile.category.label) },
-        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-        shape = ControlShape,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = accent,
-            unfocusedBorderColor = Color.Transparent,
-            focusedContainerColor = PanelRaised,
-            unfocusedContainerColor = PanelRaised,
-        ),
-        modifier = modifier.fillMaxWidth(),
-    )
-}
-
-@Composable
-private fun ResultPanel(result: ReciprocityResult?, profile: FilmReciprocityProfile?, inputError: String? = null) {
-    val source = result?.source ?: profile?.source ?: if (inputError != null) ReciprocitySource.CUSTOM else ReciprocitySource.REFERENCE_ONLY
-    InstrumentPanel {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("修正结果", style = MaterialTheme.typography.titleMedium)
-            SourceBadge(source)
-        }
-        when {
-            inputError != null -> Text(inputError, color = Danger, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
-            result == null -> Text("输入有效的曝光时间后显示结果。", color = Muted, modifier = Modifier.padding(top = 12.dp))
-            result.correctedSeconds == null -> {
-                Text("暂无可靠的自动修正值", color = LocalToolAccent.current, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 14.dp))
-                result.warning?.let { NoticeText(it) }
-            }
-            else -> {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    ResultValue("测光", formatDuration(result.meteredSeconds), Modifier.weight(1f))
-                    Text("→", color = Muted, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 18.dp))
-                    ResultValue("建议曝光", formatDuration(result.correctedSeconds), Modifier.weight(1f))
-                }
-                result.exposureStops?.let { ResultValue("增加补偿", "+${formatStops(it)} EV", Modifier.padding(top = 14.dp)) }
-                result.filter?.takeIf { it != "不建议" }?.let {
-                    NoticeText("色彩补偿滤镜：$it")
-                }
-                result.warning?.let { NoticeText(it) }
-            }
-        }
-        profile?.let {
-            HorizontalDivider(color = PanelSoft, modifier = Modifier.padding(top = 14.dp, bottom = 10.dp))
-            Text(it.sourceNote, color = Muted, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-@Composable
-private fun ResultValue(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(label, color = Muted, style = MaterialTheme.typography.labelLarge)
-        Text(value, color = LocalToolAccent.current, style = MaterialTheme.typography.headlineMedium)
-    }
-}
-
-@Composable
-private fun NoticeText(text: String) {
-    Text(
-        text,
-        color = if (text.contains("暂无") || text.contains("超出")) Danger else Muted,
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(top = 10.dp),
-    )
-}
-
-@Composable
-private fun SourceBadge(source: ReciprocitySource) {
-    val accent = LocalToolAccent.current
-    val color = when (source) {
-        ReciprocitySource.OFFICIAL -> accent
-        ReciprocitySource.COMMUNITY_ESTIMATE -> Color(0xFFE5B567)
-        ReciprocitySource.CUSTOM -> Color(0xFFB6A6E8)
-        ReciprocitySource.REFERENCE_ONLY -> Muted
-    }
-    Surface(shape = RoundedCornerShape(8.dp), color = color.copy(alpha = 0.14f)) {
-        Text(source.label, color = color, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
-    }
-}
-
-@Composable
-private fun CustomProfilePanel(
-    name: String,
-    onNameChange: (String) -> Unit,
-    exponent: String,
-    onExponentChange: (String) -> Unit,
-    onset: String,
-    onOnsetChange: (String) -> Unit,
-) {
-    InstrumentPanel {
-        Text("自定义倒易律参数", style = MaterialTheme.typography.titleMedium)
-        Text("使用厂家资料中的 P 参数；没有资料时请把结果当作估算。", color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-        OutlinedTextField(
-            value = name,
-            onValueChange = onNameChange,
-            label = { Text("胶卷名称") },
-            singleLine = true,
-            shape = ControlShape,
-            colors = fieldColors(),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    // Custom Decimal Seconds Dialog
+    if (showTimeDialog) {
+        var draft by remember(meteredTime) { mutableStateOf(meteredTime) }
+        val draftValue = draft.toDoubleOrNull()?.takeIf { it > 0.0 }
+        GuangXiaDialog(
+            onDismissRequest = { showTimeDialog = false },
+            title = { Text("输入测光秒数") },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = cleanDecimal(it) },
+                    label = { Text("原始曝光时间（秒）") },
+                    singleLine = true,
+                    isError = draft.isNotEmpty() && draftValue == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = ControlShape,
+                    colors = leicaFieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = draftValue != null,
+                    onClick = {
+                        meteredTime = draft
+                        val v = draftValue!!
+                        wheelIndex = standardMeteredSeconds.indices.minBy { abs(standardMeteredSeconds[it] - v) }
+                        showTimeDialog = false
+                    },
+                ) { Text("确定", color = if (draftValue != null) LeicaRed else MutedDim) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimeDialog = false }) { Text("取消", color = Muted) }
+            },
         )
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DecimalField("P 参数", exponent, onExponentChange, Modifier.weight(1f))
-            DecimalField("起始秒数", onset, onOnsetChange, Modifier.weight(1f))
-        }
     }
 }
 
 @Composable
-private fun DecimalField(label: String, value: String, onValueChange: (String) -> Unit, modifier: Modifier) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        shape = ControlShape,
-        colors = fieldColors(),
-        modifier = modifier,
-    )
+private fun FilmOptionRow(
+    profile: FilmReciprocityProfile,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = profile.name,
+                color = if (selected) Paper else Paper.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                ),
+            )
+            Text(
+                text = profile.manufacturer,
+                color = Muted,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Text(
+            text = profile.source.label,
+            color = if (selected) LeicaRed else Muted,
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
 }
-
-@Composable
-private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = LocalToolAccent.current,
-    unfocusedBorderColor = Color.Transparent,
-    focusedContainerColor = PanelRaised,
-    unfocusedContainerColor = PanelRaised,
-)
 
 private fun cleanDecimal(value: String): String = value.filter { it.isDigit() || it == '.' }.let { input ->
     val dot = input.indexOf('.')
@@ -346,7 +484,7 @@ private fun formatDuration(seconds: Double): String = when {
 
 private fun formatStops(value: Double): String = String.format(Locale.US, "%.1f", value).trimEnd('0').trimEnd('.')
 
-private fun formatShortNumber(value: Double): String = if (kotlin.math.abs(value - value.toInt()) < 0.005) {
+private fun formatShortNumber(value: Double): String = if (abs(value - value.toInt()) < 0.005) {
     value.toInt().toString()
 } else {
     String.format(Locale.US, "%.1f", value).trimEnd('0').trimEnd('.')

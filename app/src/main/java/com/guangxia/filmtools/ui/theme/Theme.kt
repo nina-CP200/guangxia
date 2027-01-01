@@ -1,5 +1,6 @@
 package com.guangxia.filmtools.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -7,42 +8,44 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
+// Leica Black Paint (Das Wesentliche) — matte OLED black, engraved white, surgical Leica red (< 2% area)
 val Carbon = Color(0xFF000000)
-val Panel = Color(0xFF1C1C1E)
-val PanelRaised = Color(0xFF2C2C2E)
-val PanelSoft = Color(0xFF3A3A3C)
-val Paper = Color(0xFFF2F2F7)
-// Secondary copy must remain readable on both instrument surfaces in bright daylight.
-val Muted = Color(0xFFA6A6AC)
-val Danger = Color(0xFFFF453A)
+val Panel = Color(0xFF0C0C0C)
+val PanelRaised = Color(0xFF141414)
+val PanelSoft = Color(0xFF222222)
+val Paper = Color(0xFFFFFFFF)
+val Muted = Color(0xFF8E8E8E)
+val MutedDim = Color(0xFF4D4D4D)
+val LeicaRed = Color(0xFFE20613)
+val Danger = LeicaRed
 
-val AppAccent = Color(0xFF88A9AE)
-val MeterAccent = AppAccent
-val FlashAccent = AppAccent
-val FilmAccent = AppAccent
+val AppAccent = LeicaRed
+val MeterAccent = LeicaRed
+val FlashAccent = LeicaRed
+val FilmAccent = LeicaRed
 
-// Kept as a compatibility alias for a few platform-level controls.
-val Amber = MeterAccent
-val AmberSoft = Color(0xFFA8C1C4)
+// Kept as compatibility aliases for platform/calibration components
+val Amber = LeicaRed
+val AmberSoft = Color(0xFFCC2A33)
 
-val InstrumentShape = RoundedCornerShape(16.dp)
-val ControlShape = RoundedCornerShape(12.dp)
-val RecessShape = RoundedCornerShape(8.dp)
+// Sharp architectural precision — zero puffy rounded cards
+val InstrumentShape = RoundedCornerShape(4.dp)
+val ControlShape = RoundedCornerShape(2.dp)
+val RecessShape = RoundedCornerShape(0.dp)
 
-val LocalToolAccent = staticCompositionLocalOf { MeterAccent }
+val LocalToolAccent = staticCompositionLocalOf { LeicaRed }
 
 @Composable
 fun ToolAccent(color: Color, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalToolAccent provides color) {
         MaterialTheme(
-            colorScheme = MaterialTheme.colorScheme.copy(primary = color, onPrimary = Carbon),
+            colorScheme = MaterialTheme.colorScheme.copy(primary = color, onPrimary = Paper),
             typography = MaterialTheme.typography,
             content = content,
         )
@@ -50,16 +53,20 @@ fun ToolAccent(color: Color, content: @Composable () -> Unit) {
 }
 
 private val colors = darkColorScheme(
-    primary = MeterAccent,
-    onPrimary = Carbon,
-    secondary = FlashAccent,
+    primary = LeicaRed,
+    onPrimary = Paper,
+    secondary = Paper,
+    onSecondary = Carbon,
     background = Carbon,
     onBackground = Paper,
     surface = Panel,
     onSurface = Paper,
     surfaceVariant = PanelRaised,
     onSurfaceVariant = Muted,
+    outline = PanelSoft,
+    outlineVariant = PanelSoft,
     error = Danger,
+    onError = Paper,
 )
 
 @Composable
@@ -67,20 +74,82 @@ fun GuangXiaTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = colors,
         typography = MaterialTheme.typography.copy(
-            displayLarge = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Normal, fontSize = 50.sp, lineHeight = 56.sp, letterSpacing = (-1).sp),
-            displayMedium = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 38.sp, lineHeight = 46.sp, letterSpacing = (-0.5).sp),
-            headlineLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 41.sp, letterSpacing = (-0.7).sp),
-            headlineMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.2).sp),
-            titleMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp),
-            bodyLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 17.sp, lineHeight = 24.sp),
-            labelLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp),
+            displayLarge = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Light,
+                fontSize = 54.sp,
+                lineHeight = 58.sp,
+                letterSpacing = (-1.2).sp,
+                fontFeatureSettings = "tnum",
+            ),
+            displayMedium = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Light,
+                fontSize = 36.sp,
+                lineHeight = 42.sp,
+                letterSpacing = (-0.6).sp,
+                fontFeatureSettings = "tnum",
+            ),
+            headlineLarge = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Light,
+                fontSize = 26.sp,
+                lineHeight = 32.sp,
+                letterSpacing = (-0.4).sp,
+            ),
+            headlineMedium = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Normal,
+                fontSize = 20.sp,
+                lineHeight = 26.sp,
+                letterSpacing = (-0.2).sp,
+            ),
+            titleMedium = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Medium,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                letterSpacing = 0.2.sp,
+            ),
+            bodyLarge = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Normal,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+            ),
+            bodyMedium = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Normal,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+            ),
+            bodySmall = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Normal,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+            ),
+            labelLarge = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Normal,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                letterSpacing = 0.8.sp,
+            ),
+            labelSmall = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Normal,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+                letterSpacing = 1.2.sp,
+            ),
         ),
         shapes = Shapes(
-            extraSmall = RoundedCornerShape(4.dp),
-            small = RoundedCornerShape(8.dp),
+            extraSmall = RoundedCornerShape(0.dp),
+            small = RoundedCornerShape(2.dp),
             medium = ControlShape,
             large = InstrumentShape,
-            extraLarge = RoundedCornerShape(20.dp),
+            extraLarge = RoundedCornerShape(4.dp),
         ),
         content = content,
     )
